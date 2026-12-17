@@ -1,0 +1,36 @@
+{
+  "agent_process_restarted": true,
+  "all_v2_healthy_after_restart": true,
+  "controller_process_restarted": true,
+  "database": "sqlite",
+  "environment": "Linux local independent processes; SQLite; no Docker runtime",
+  "go_race_tests_passed": true,
+  "go_vet_passed": true,
+  "idempotency_persisted": true,
+  "nodes": 4,
+  "offline_detected": true,
+  "python_tests_passed": 24,
+  "queued_job_persisted": true,
+  "rollout": {
+    "bad_release_touched": [
+      "node-01"
+    ],
+    "bad_rollout": "rolled_back",
+    "bad_rollout_ms": 2737.57,
+    "counts": {
+      "failed": 1.0,
+      "succeeded": 21.0
+    },
+    "database": "sqlite",
+    "final_all_nodes_v2_healthy": true,
+    "healthy_rollout_ms": 752.59,
+    "nodes": 4,
+    "rollback_restored_exact_digest": true,
+    "successful_rollout": "succeeded",
+    "wave_sizes": [
+      1,
+      2,
+      1
+    ]
+  }
+}

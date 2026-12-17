@@ -1,0 +1,4 @@
+# Offline-tested protocol runtime. Use a project-local virtualenv.
+grpcio==1.80.0
+protobuf==6.33.6
+typing-extensions==4.16.0

@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.lab/
+*.sqlite*
+*.key
+*.crt
+*.csr
+*.pem
+.env
+build/
+coverage.out
+.DS_Store

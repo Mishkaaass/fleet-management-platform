@@ -1,0 +1,1 @@
+"""Fleet management teaching lab."""

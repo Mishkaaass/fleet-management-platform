@@ -1,0 +1,44 @@
+{
+  "scope": "Observed v0.8.0 two-process Linux SQLite acceptance through HTTP session and authenticated gRPC; no throughput or production SLA claim.",
+  "database": "sqlite",
+  "python_tests_passed": 44,
+  "go_vet_race": "passed",
+  "scenarios": {
+    "inventory": {
+      "state": "verified",
+      "duration_ms": 629.97
+    },
+    "idempotency": {
+      "state": "verified",
+      "duration_ms": 174.51
+    },
+    "deploy": {
+      "state": "verified",
+      "duration_ms": 638.84
+    },
+    "rollback": {
+      "state": "verified",
+      "duration_ms": 2944.78
+    },
+    "recovery": {
+      "state": "verified",
+      "duration_ms": 1613.75
+    }
+  },
+  "idempotency_same_id": true,
+  "single_execution_attempt": 1.0,
+  "deployment_wave_sizes": [
+    1,
+    1
+  ],
+  "rollback_exact_digest_restored": true,
+  "rollback_touched_nodes": [
+    "node-01"
+  ],
+  "real_health_transition": "healthy -> stopped -> healthy",
+  "detection_to_resolution_ms": 693.59,
+  "fault_to_observed_resolution_ms": 1383.94,
+  "unauthorized_requests_rejected": true,
+  "unapproved_scenario_rejected": true,
+  "recovery_cooldown_verified": true
+}

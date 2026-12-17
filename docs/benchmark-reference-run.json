@@ -1,0 +1,15 @@
+{
+  "database": "sqlite",
+  "job_execution_p50_ms": 7.05,
+  "job_execution_p95_ms": 19.2,
+  "jobs": 24,
+  "nodes": 8,
+  "observed_jobs_per_second": 27.45,
+  "queue_wait_p95_ms": 727.34,
+  "scope": "single fresh lab, 3 read-only jobs per node, one run, not capacity or SLO certification",
+  "server_end_to_end_p95_ms": 736.34,
+  "submission_ms": 102.81,
+  "submission_workers": 4,
+  "successful_jobs": 24,
+  "wall_ms": 874.4
+}

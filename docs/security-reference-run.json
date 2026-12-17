@@ -1,0 +1,20 @@
+{
+  "backend": "sqlite",
+  "nodes": 4,
+  "security_workflows_verified": 3,
+  "security_rejection_verified": true,
+  "security_fixture_restart_verified": true,
+  "security_independent_file_readback_verified": true,
+  "before_mode": "0600",
+  "drift_mode": "0644",
+  "restored_mode": "0600",
+  "findings": [
+    "policy_digest_mismatch",
+    "policy_permissions"
+  ],
+  "exact_baseline_restored": true,
+  "unselected_unchanged": true,
+  "rtl_verified": true,
+  "browser_mode": "relay-diagnostic",
+  "test_scope": "final-source focused security browser acceptance; four live Linux process agents; source-matching prebuilt Go helper and release binaries"
+}

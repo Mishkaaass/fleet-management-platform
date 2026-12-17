@@ -1,0 +1,13 @@
+syntax = "proto3";
+package fleet.v1;
+import "google/protobuf/struct.proto";
+// Versioned service. Struct payloads are explicitly validated by the service.
+service ControlPlane {
+  rpc Heartbeat(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Claim(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Complete(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Submit(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc StartRollout(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc NodeDetails(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Snapshot(google.protobuf.Struct) returns (google.protobuf.Struct);
+}

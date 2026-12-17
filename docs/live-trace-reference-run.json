@@ -1,0 +1,122 @@
+{
+  "scope": "Observed v0.9.0 local Linux process acceptance via real HTTP, mTLS and agents. No Docker or live browser acceptance claimed. Guided wall-clock times include automated checkpoint waits.",
+  "database": "sqlite",
+  "python_tests_passed": 47,
+  "go_vet_race": "passed",
+  "scenarios": {
+    "inventory": {
+      "state": "verified",
+      "duration_ms": 827.82,
+      "guided_checkpoint_verified": true,
+      "audit_events": 9,
+      "event_order": [
+        "queued",
+        "leased",
+        "succeeded",
+        "queued",
+        "leased",
+        "succeeded",
+        "queued",
+        "leased",
+        "succeeded"
+      ],
+      "capture_gap": false,
+      "capture_error": false
+    },
+    "idempotency": {
+      "state": "verified",
+      "duration_ms": 421.96,
+      "guided_checkpoint_verified": true,
+      "audit_events": 4,
+      "event_order": [
+        "queued",
+        "leased",
+        "succeeded",
+        "duplicate_request"
+      ],
+      "capture_gap": false,
+      "capture_error": false
+    },
+    "deploy": {
+      "state": "verified",
+      "duration_ms": 678.79,
+      "guided_checkpoint_verified": false,
+      "audit_events": 16,
+      "event_order": [
+        "queued",
+        "queued",
+        "rollout_preflight",
+        "leased",
+        "succeeded",
+        "leased",
+        "succeeded",
+        "queued",
+        "rollout_deploying",
+        "leased",
+        "succeeded",
+        "queued",
+        "rollout_deploying",
+        "leased",
+        "succeeded",
+        "rollout_succeeded"
+      ],
+      "capture_gap": false,
+      "capture_error": false
+    },
+    "rollback": {
+      "state": "verified",
+      "duration_ms": 2778.42,
+      "guided_checkpoint_verified": false,
+      "audit_events": 16,
+      "event_order": [
+        "queued",
+        "queued",
+        "rollout_preflight",
+        "leased",
+        "succeeded",
+        "leased",
+        "succeeded",
+        "queued",
+        "rollout_deploying",
+        "leased",
+        "failed",
+        "queued",
+        "rollout_rolling_back",
+        "leased",
+        "succeeded",
+        "rollout_rolled_back"
+      ],
+      "capture_gap": false,
+      "capture_error": false
+    },
+    "recovery": {
+      "state": "verified",
+      "duration_ms": 1567.1,
+      "guided_checkpoint_verified": false,
+      "audit_events": 14,
+      "event_order": [
+        "queued",
+        "leased",
+        "succeeded",
+        "monitor_suspect",
+        "monitor_incident_opened",
+        "queued",
+        "monitor_recovery_requested",
+        "leased",
+        "succeeded",
+        "monitor_verifying",
+        "monitor_resolved",
+        "queued",
+        "leased",
+        "succeeded"
+      ],
+      "capture_gap": false,
+      "capture_error": false
+    }
+  },
+  "total_audit_events": 59,
+  "duplicate_job_id_equal": true,
+  "exact_rollback_digest_restored": true,
+  "final_health_verified": true,
+  "browser_fixture": "passed; direct browser loopback blocked"
+}

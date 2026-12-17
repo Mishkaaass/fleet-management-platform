@@ -1,0 +1,12 @@
+{
+  "automatic_recovery_jobs": 1,
+  "database": "sqlite",
+  "detection_to_resolution_ms": 568.37,
+  "fault_submission_to_observed_resolution_ms": 1221.85,
+  "final_health_probe": true,
+  "health_based_policy_verified": true,
+  "legacy_completion_trigger_used": false,
+  "live_metrics_http_verified": true,
+  "nodes": 4,
+  "real_health_transition": "healthy -> stopped -> healthy"
+}

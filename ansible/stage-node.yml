@@ -1,0 +1,63 @@
+---
+# Stages an immutable version of the unprivileged local helper. Does not
+# activate a service, modify OS packages, use sudo or transmit credentials.
+- name: Stage and verify a fleet helper on designated lab nodes
+  hosts: fleet_lab
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  gather_facts: true
+  vars:
+    fleet_release_root: "{{ ansible_env.HOME }}/.local/lib/fleet-management-platform/releases"
+  pre_tasks:
+    - name: Require explicit lab acknowledgement and expected architecture
+      ansible.builtin.assert:
+        that:
+          - fleet_lab_confirm | default(false) | bool
+          - ansible_system == 'Linux'
+          - fleet_binary is defined
+          - fleet_sha256 is defined
+          - fleet_sha256 is match('^[a-f0-9]{64}$')
+          - fleet_arch is defined
+          - ansible_architecture == fleet_arch
+    - name: Validate source on controller
+      ansible.builtin.stat:
+        path: "{{ fleet_binary }}"
+        checksum_algorithm: sha256
+        follow: false
+      delegate_to: localhost
+      register: fleet_source
+    - name: Require approved local artifact digest
+      ansible.builtin.assert:
+        that:
+          - fleet_source.stat.isreg | default(false)
+          - fleet_source.stat.checksum == fleet_sha256
+  tasks:
+    - name: Create dedicated versioned release directory
+      ansible.builtin.file:
+        path: "{{ fleet_release_root }}/{{ fleet_sha256 }}"
+        state: directory
+        mode: '0700'
+    - name: Stage binary without switching an active release
+      ansible.builtin.copy:
+        src: "{{ fleet_binary }}"
+        dest: "{{ fleet_release_root }}/{{ fleet_sha256 }}/fleet-node"
+        mode: '0700'
+    - name: Verify installed bytes
+      ansible.builtin.stat:
+        path: "{{ fleet_release_root }}/{{ fleet_sha256 }}/fleet-node"
+        checksum_algorithm: sha256
+      register: fleet_installed
+      when: not ansible_check_mode
+    - name: Require matching installed digest
+      ansible.builtin.assert:
+        that:
+          - fleet_installed.stat.checksum == fleet_sha256
+      when: not ansible_check_mode
+    - name: Run fixed read-only health check of staged executable
+      ansible.builtin.command:
+        argv:
+          - "{{ fleet_release_root }}/{{ fleet_sha256 }}/fleet-node"
+          - inventory
+      changed_when: false
+      when: not ansible_check_mode

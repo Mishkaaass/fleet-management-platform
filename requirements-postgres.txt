@@ -1,0 +1,3 @@
+-r requirements.txt
+# Candidate version pin; install and audit in CI before release.
+psycopg[binary]==3.3.10

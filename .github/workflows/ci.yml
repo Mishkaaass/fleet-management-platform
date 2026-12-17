@@ -1,0 +1,157 @@
+name: Fleet verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fleet-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GOMAXPROCS: '2'
+  GOFLAGS: '-p=2'
+  COMPOSE_PARALLEL_LIMIT: '2'
+jobs:
+  source-and-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Verify tracked publication boundary
+        run: python scripts/check-publication.py
+      - name: Build and verify Go boundary
+        run: |
+          go version
+          test -z "$(gofmt -l cmd)"
+          go vet ./...
+          go test -race ./...
+          node --check fleet/dashboard.js
+          node --check fleet/experience.js
+          node --check fleet/trace.js
+          for script in scripts/*.sh; do bash -n "$script"; done
+      - name: Install isolated Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+      - name: Test state machine, mutual TLS and dashboard boundary
+        run: .venv/bin/python -m unittest discover -s tests -v
+  process-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install isolated dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+      - name: Real two-agent fault and recovery lab
+        run: .venv/bin/python scripts/lab.py demo
+      - name: Progressive deployment and exact rollback
+        run: .venv/bin/python scripts/lab.py rollout-demo --nodes 4
+      - name: Restart controller and agent with persisted state
+        run: .venv/bin/python scripts/lab.py restart-demo --nodes 4
+      - name: Health-based remediation and live metrics
+        run: .venv/bin/python scripts/lab.py monitor-demo --nodes 2
+      - name: Interactive HTTP scenario acceptance (real agents)
+        run: .venv/bin/python scripts/verify-experience.py
+      - name: Verify all four monitored agents and offline rejoin
+        run: .venv/bin/python scripts/fleet_acceptance.py --nodes 4
+      - name: Bounded inventory benchmark
+        run: .venv/bin/python scripts/lab.py benchmark --nodes 4
+  browser-process-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install isolated browser test dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-browser.txt
+          .venv/bin/python -m pip check
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify real browser to SQLite-backed fleet (no relay)
+        run: .venv/bin/python scripts/verify-browser.py --nodes 4
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checksum-verified scanner
+        run: bash scripts/setup-trivy.sh
+      - name: Scan checked-out source for secrets
+        run: trivy fs --scanners secret --exit-code 1 --skip-dirs .git .
+      - name: Scan declared dependencies (no vulnerability waiver)
+        run: |
+          trivy fs --scanners vuln --severity CRITICAL --exit-code 1 --skip-dirs .git .
+          trivy fs --scanners vuln --severity HIGH --ignore-unfixed --exit-code 1 --skip-dirs .git .
+  container-fleet-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install local operator dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+      - name: Install checksum-verified scanner
+        run: bash scripts/setup-trivy.sh
+      - name: Scan exact runtime images, verify PostgreSQL and restart persistence
+        run: .venv/bin/python scripts/cluster.py demo --nodes 2 --scan
+      - name: Scan exact runtime images, verify health remediation and live metrics
+        run: .venv/bin/python scripts/cluster.py monitor-demo --nodes 2 --scan
+      - name: Verify interactive checkpoints and audit trace with PostgreSQL
+        run: .venv/bin/python scripts/verify-experience.py --docker
+      - name: Verify all four PostgreSQL-backed monitored agents
+        run: .venv/bin/python scripts/fleet_acceptance.py --docker --nodes 4
+      - name: Install browser acceptance dependencies
+        run: |
+          .venv/bin/python -m pip install -r requirements-browser.txt
+          .venv/bin/python -m pip check
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify real browser to PostgreSQL-backed fleet (no relay)
+        run: .venv/bin/python scripts/verify-browser.py --docker --nodes 4
+      - name: Upload only selected synthetic evidence and scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fleet-verified-lab-evidence
+          path: |
+            .lab/fleet-cluster-*/evidence.json
+            .lab/fleet-cluster-*/monitor-evidence.json
+            .lab/fleet-cluster-*/fleet-acceptance.json
+            .lab/fleet-cluster-*/browser-acceptance.json
+            .lab/fleet-cluster-*/scanned-images.json
+            .lab/fleet-cluster-*/fleet-sbom.json
+            .lab/fleet-cluster-*/postgres-sbom.json
+            .lab/fleet-cluster-*/fleet-vulnerabilities.json
+            .lab/fleet-cluster-*/postgres-vulnerabilities.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

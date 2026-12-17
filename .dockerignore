@@ -1,0 +1,16 @@
+**
+!go.mod
+!cmd/
+!cmd/**
+!requirements.txt
+!requirements-postgres.txt
+!fleet/
+!fleet/*.py
+!fleet/*.html
+!fleet/*.css
+!fleet/*.js
+!deploy/
+!deploy/cluster/
+!deploy/cluster/Dockerfile
+**/__pycache__/
+**/*.pyc

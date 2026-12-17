@@ -1,0 +1,24 @@
+{
+  "bad_release_touched": [
+    "node-01"
+  ],
+  "bad_rollout": "rolled_back",
+  "bad_rollout_ms": 2953.67,
+  "counts": {
+    "failed": 1.0,
+    "succeeded": 41.0
+  },
+  "database": "sqlite",
+  "final_all_nodes_v2_healthy": true,
+  "healthy_rollout_ms": 1245.49,
+  "nodes": 8,
+  "rollback_restored_exact_digest": true,
+  "successful_rollout": "succeeded",
+  "wave_sizes": [
+    1,
+    2,
+    2,
+    2,
+    1
+  ]
+}

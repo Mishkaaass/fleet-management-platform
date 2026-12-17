@@ -1,0 +1,74 @@
+{
+  "scope": "Observed v0.10.0 process-lab acceptance through real HTTP, authenticated gRPC, actual Linux agents and SQLite. Scenario elapsed time may include guided checkpoint waits. Not a production benchmark.",
+  "database": "sqlite",
+  "python_tests_passed": 49,
+  "go_vet_race": "passed",
+  "scenarios": {
+    "inventory": {
+      "state": "verified",
+      "duration_ms": 877.89,
+      "captured_audit_events": 9,
+      "guided_checkpoint_verified": true
+    },
+    "idempotency": {
+      "state": "verified",
+      "duration_ms": 415.12,
+      "captured_audit_events": 4,
+      "guided_checkpoint_verified": true
+    },
+    "deploy": {
+      "state": "verified",
+      "duration_ms": 533.17,
+      "captured_audit_events": 16,
+      "guided_checkpoint_verified": false
+    },
+    "rollback": {
+      "state": "verified",
+      "duration_ms": 2968.48,
+      "captured_audit_events": 16,
+      "guided_checkpoint_verified": false
+    },
+    "recovery": {
+      "state": "verified",
+      "duration_ms": 1733.05,
+      "captured_audit_events": 14,
+      "guided_checkpoint_verified": false
+    }
+  },
+  "targeted_tasks": {
+    "inventory": {
+      "target_node": "node-02",
+      "state": "verified",
+      "duration_ms": 319.82,
+      "job_count": 1,
+      "event_kinds": [
+        "queued",
+        "leased",
+        "succeeded"
+      ]
+    },
+    "disk": {
+      "target_node": "node-02",
+      "state": "verified",
+      "duration_ms": 167.94,
+      "job_count": 1,
+      "event_kinds": [
+        "queued",
+        "leased",
+        "succeeded"
+      ]
+    }
+  },
+  "docker_postgresql_this_revision": "not run in build environment",
+  "github_ci": "not run",
+  "browser_harness": {
+    "result": "passed",
+    "operations": 7,
+    "backend": "real local HTTP / mTLS / agents / SQLite",
+    "transport": "browser test relay; direct loopback navigation blocked by environment",
+    "guided_checkpoints": "passed",
+    "replay_no_extra_posts": "passed",
+    "english_hebrew_rtl": "passed",
+    "narrow_viewport_no_horizontal_overflow": "passed"
+  }
+}

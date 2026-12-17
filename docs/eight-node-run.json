@@ -1,0 +1,7 @@
+{
+  "local_agent_processes": 8,
+  "inventory_jobs_succeeded": 8,
+  "submit_to_all_verified_ms": 425.76,
+  "database": "sqlite",
+  "scope": "single host, not a load test"
+}

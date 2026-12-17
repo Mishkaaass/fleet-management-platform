@@ -1,0 +1,35 @@
+# Example for an explicitly prepared Linux lab host; never install automatically.
+[Unit]
+Description=Fleet lab agent (fixed actions, mutual TLS)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=fleet-agent
+Group=fleet-agent
+WorkingDirectory=/opt/fleet-management-platform
+ExecStart=/opt/fleet-management-platform/.venv/bin/python -m fleet.agent --target localhost:50051 --ca /etc/fleet-agent/ca.crt --cert /etc/fleet-agent/node.crt --key /etc/fleet-agent/node.key --binary /opt/fleet-management-platform/build/fleet-node
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=yes
+MemoryMax=128M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

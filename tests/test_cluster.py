@@ -1,0 +1,153 @@
+import json
+import grpc
+import subprocess
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+from scripts.cluster import config, Cluster, select_postgres_digest, active_fleet_projects, require_resources
+from fleet.releases import ReleaseWorker, digest
+
+class ClusterTests(unittest.TestCase):
+    def test_active_fleet_detection_ignores_unrelated_projects(self):
+        with patch("scripts.cluster.subprocess.check_output",return_value="autogo\nfleet-cluster-123456abcdef\nfleet-cluster-123456abcdef\nfleet-cluster-evil\n") as query:
+            self.assertEqual(active_fleet_projects(["docker"],{}),["fleet-cluster-123456abcdef"])
+            self.assertEqual(query.call_args.args[0][1],"ps")
+
+    def test_shared_resource_guard(self):
+        with patch('scripts.cluster.shutil.disk_usage', return_value=Mock(free=9*1024**3)):
+            with patch('scripts.cluster.available_memory_mib', return_value=2000):
+                require_resources(2)
+                with self.assertRaisesRegex(RuntimeError, 'available memory'):
+                    require_resources(4)
+            with self.assertRaises(ValueError):
+                require_resources(1)
+        with patch('scripts.cluster.shutil.disk_usage', return_value=Mock(free=1)):
+            with self.assertRaisesRegex(RuntimeError, 'free disk'):
+                require_resources(2)
+
+    def test_compose_isolation(self):
+        state=Path('/tmp/fleet-test')
+        cfg=config(state,'fleet-cluster-123456abcdef',8,1000,1000,'a'*48,'b'*48)
+        services=cfg['services']; self.assertEqual(len(services),10)
+        self.assertTrue(cfg['networks']['agents']['internal'])
+        self.assertTrue(cfg['networks']['database']['internal'])
+        self.assertEqual(services['database']['networks'],['database'])
+        self.assertNotIn('ports',services['database'])
+        self.assertEqual(services['controller']['ports'],[{'target':50051,'host_ip':'127.0.0.1','protocol':'tcp'}])
+        for i in range(1,9):
+            n=f'node-{i:02}'; agent=services[n]
+            self.assertEqual(agent['networks'],['agents'])
+            self.assertEqual(agent['user'],'1000:1000');self.assertTrue(agent['init']);self.assertTrue(agent['read_only'])
+            self.assertEqual(agent['cap_drop'],['ALL']);self.assertIn('no-new-privileges:true',agent['security_opt'])
+            self.assertNotIn('ports',agent);self.assertNotIn('environment',agent)
+            self.assertIn(n+'-state:/var/lib/fleet',agent['volumes'])
+            self.assertIn(str(state/f'node-{n}.key')+':/tls/identity.key:ro',agent['volumes'])
+            self.assertNotIn('fleet-operator',json.dumps(agent));self.assertNotIn('docker.sock',json.dumps(agent))
+        self.assertEqual(len(cfg['volumes']),9)
+    def test_monitor_is_explicit_and_demo_only(self):
+        cfg=config(Path('/tmp/fleet-test'),'fleet-cluster-123456abcdef',4,1000,1000,'a'*48,'b'*48,monitor=True)
+        self.assertIn('--monitor-demo',cfg['services']['node-01']['command'])
+        for n in ('node-02','node-03','node-04'):
+            self.assertNotIn('--monitor-demo',cfg['services'][n]['command'])
+
+    def test_fleet_monitor_explicitly_enables_every_demo_worker(self):
+        args=(Path('/tmp/fleet-test'),'fleet-cluster-123456abcdef',4,1000,1000,'a'*48,'b'*48)
+        cfg=config(*args,monitor=True,fleet_monitor=True)
+        for i in range(1,5):
+            cmd=cfg['services'][f'node-{i:02}']['command']
+            self.assertTrue({'--demo-service','--auto-recover-demo','--monitor-demo'}<=set(cmd))
+        with self.assertRaisesRegex(ValueError,'explicit monitoring'):
+            config(*args,fleet_monitor=True)
+
+    def test_config_rejects_unsafe_scope(self):
+        for project,n,uid,gid in [('existing',4,1000,1000),('fleet-cluster-123456abcdef',1,1000,1000),('fleet-cluster-123456abcdef',4,0,1000)]:
+            with self.assertRaises(ValueError):config(Path('/tmp/fleet-test'),project,n,uid,gid,'a'*48,'b'*48)
+        with self.assertRaises(ValueError):config(Path('/tmp/fleet-test'),'fleet-cluster-123456abcdef',4,1000,1000,'a'*48,'a'*48)
+
+    def test_container_diagnostics_capture_stderr(self):
+        cluster=Cluster.__new__(Cluster);cluster.command=['docker','compose'];cluster.env={}
+        with patch('scripts.cluster.subprocess.run',return_value=Mock(stdout='agent traceback')) as run:
+            self.assertEqual(cluster.compose('logs',capture=True,merge_stderr=True),'agent traceback')
+            self.assertEqual(run.call_args.kwargs['stderr'],subprocess.STDOUT)
+            self.assertEqual(run.call_args.kwargs['stdout'],subprocess.PIPE)
+
+    def test_compose_commands_have_bounded_waits(self):
+        cluster=Cluster.__new__(Cluster);cluster.command=['docker','compose'];cluster.env={}
+        with patch('scripts.cluster.subprocess.run',return_value=Mock(stdout='')) as run:
+            for command,limit in [('exec',60),('logs',60),('build',600),('up',240),('down',90),('stop',60)]:
+                cluster.compose(command)
+                self.assertEqual(run.call_args.kwargs['timeout'],limit)
+
+    def test_startup_does_not_hide_deterministic_rpc_failure(self):
+        class Failure(grpc.RpcError):
+            def code(self):return grpc.StatusCode.UNKNOWN
+        cluster=Cluster.__new__(Cluster);cluster.client=Mock()
+        cluster.client.call.side_effect=Failure()
+        with self.assertRaisesRegex(RuntimeError,'Snapshot failed: UNKNOWN'):
+            cluster.startup_snapshot()
+
+    def test_cleanup_releases_networks_without_removing_volumes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cluster=Cluster.__new__(Cluster)
+            cluster.state=Path(tmp);cluster.project='fleet-cluster-123456abcdef'
+            cluster.client=Mock();cluster.started=True;cluster.engine=['docker'];cluster.env={}
+            cluster.compose=Mock(return_value='private log')
+            with patch('scripts.cluster.subprocess.check_output',return_value='') as inspect:
+                cluster.close()
+            cluster.compose.assert_any_call('down','--timeout','10')
+            self.assertFalse(cluster.started)
+            self.assertEqual(inspect.call_count,2)
+            self.assertEqual((cluster.state/'container-tail.log').stat().st_mode & 0o777,0o600)
+            self.assertEqual((cluster.state/'container-status.log').stat().st_mode & 0o777,0o600)
+            cluster.compose.assert_any_call('logs','--no-color','--tail','100',capture=True,merge_stderr=True)
+            cluster.client.close.assert_called_once()
+            self.assertTrue(all('-v' not in c.args and '--rmi' not in c.args for c in cluster.compose.call_args_list))
+
+    def test_cleanup_failure_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cluster=Cluster.__new__(Cluster)
+            cluster.state=Path(tmp);cluster.project='fleet-cluster-123456abcdef'
+            cluster.client=None;cluster.started=True;cluster.engine=['docker'];cluster.env={}
+            cluster.compose=Mock(return_value='')
+            with patch('scripts.cluster.subprocess.check_output',return_value='remaining-network'):
+                with self.assertRaisesRegex(RuntimeError,'cleanup incomplete'):
+                    cluster.close()
+            self.assertTrue(cluster.started)
+
+    def test_postgres_requires_single_official_digest(self):
+        expected='postgres@sha256:'+'a'*64
+        self.assertEqual(select_postgres_digest(['docker.io/library/'+expected,expected]),expected)
+        for bad in ([],['other/'+expected], [expected,'postgres@sha256:'+'b'*64]):
+            with self.assertRaises(RuntimeError): select_postgres_digest(bad)
+
+class PersistentReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name);self.catalog=self.root/'catalog';self.catalog.mkdir();self.state=self.root/'state'
+        for v in ('v1','v2','bad'):(self.catalog/v).write_text(v)
+        (self.catalog/'manifest.json').write_text(json.dumps({v:digest(self.catalog/v) for v in ('v1','v2','bad')}))
+    def existing(self,version):
+        self.state.mkdir(mode=0o700);active=self.state/'active';active.write_text(version);active.chmod(0o700)
+    def test_restart_infers_exact_version_and_locks_state(self):
+        self.existing('v2')
+        with patch.object(ReleaseWorker,'_start',return_value={'healthy':True}) as start:
+            worker=ReleaseWorker(self.catalog,self.state)
+            try:
+                self.assertEqual(worker.version,'v2');start.assert_called_once()
+                with self.assertRaises(BlockingIOError):ReleaseWorker(self.catalog,self.state)
+            finally:worker.close()
+            again=ReleaseWorker(self.catalog,self.state)
+            try:self.assertEqual(again.version,'v2')
+            finally:again.close()
+    def test_unknown_or_symlink_active_refused(self):
+        self.existing('unknown')
+        with self.assertRaises(ValueError):ReleaseWorker(self.catalog,self.state)
+        (self.state/'active').unlink();(self.state/'active').symlink_to(self.catalog/'v2')
+        with self.assertRaises(ValueError):ReleaseWorker(self.catalog,self.state)
+    def test_unhealthy_known_version_is_not_silently_reset(self):
+        self.existing('bad')
+        with patch.object(ReleaseWorker,'_start',return_value={'healthy':False}):
+            worker=ReleaseWorker(self.catalog,self.state)
+            try:self.assertEqual(worker.version,'bad');self.assertEqual((self.state/'active').read_text(),'bad')
+            finally:worker.close()

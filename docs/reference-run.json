@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "succeeded": 6.0
+  },
+  "database": "sqlite",
+  "disabled_demo_action_denied": true,
+  "fault_submission_to_verified_recovery_ms": 616.07,
+  "idempotent_submission": true,
+  "node_operator_access_denied": true,
+  "nodes": 2,
+  "real_health_transition": "healthy -> stopped -> healthy",
+  "successful_inventory": true,
+  "worker_startup_ms": 51.39
+}

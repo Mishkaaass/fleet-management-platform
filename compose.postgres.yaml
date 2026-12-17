@@ -1,0 +1,26 @@
+# Optional disposable local database. No host or cloud database is modified.
+# Major-version tag is intentional for this development path; pin a scanned
+# immutable digest before declaring a release.
+services:
+  database:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${FLEET_PG_ADMIN_PASSWORD:?Set a fresh admin password}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: fleet_lab
+      FLEET_DB_PASSWORD: ${FLEET_DB_PASSWORD:?Set a separate app password}
+    ports:
+      - "127.0.0.1:${FLEET_DB_PORT:-15432}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sh:/docker-entrypoint-initdb.d/10-fleet.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fleet_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    pids_limit: 128
+    restart: 'no'
+volumes:
+  data:
