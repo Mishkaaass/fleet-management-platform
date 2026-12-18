@@ -90,9 +90,22 @@ restart or modify other projects. The dashboard remains loopback-only.
   rename protect replacement, and a file lock excludes concurrent local owners.
 - The lab CA and identities expire after two days. No automatic renewal,
   production enrollment, remote SSH access or real OS package installation.
-- This path uses unpinned development image tags and a PostgreSQL dependency
-  range; no production or stable release claim is made. Go image and Python
-  package downloads need an internet connection on the initial build.
+- Go/Python base images are digest-pinned. The launcher resolves the official
+  PostgreSQL 16 Alpine 3.24 base to a registry digest before building. Both
+  project-scoped runtime images receive signed distribution package updates
+  at build time; the Fleet runtime omits unused Python installer tooling.
+  The PostgreSQL runtime retains the official entrypoint and startup contract,
+  with the old gosu binary replaced by a byte-identical copy of the signed
+  Alpine su-exec package executable. Its effective filesystem is copied into
+  a fresh single-layer image, so the obsolete executable is not shipped in
+  inherited layers. A pre-scan Docker readback verifies the layer count,
+  startup metadata, installed package, replacement bytes and nonroot
+  PostgreSQL 16 execution. Fresh volumes are created for each lab; do not
+  attach older Debian database volumes.
+  CI scans the two
+  resulting image IDs before startup with fresh build layers. This is not a
+  byte-reproducible package lock or a production security certification.
+  Image builds need registry, package repository and Python package access.
 - The cluster CI job is provided but not executed in the creation environment,
   which has no Docker daemon or PostgreSQL service. Compose topology tests are
   not a substitute for a passing runtime drill. Ansible and systemd also still

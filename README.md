@@ -44,33 +44,40 @@ FleetOps brings these questions into a single authenticated control plane. The p
 | Actual inventory, disk, health and package observations | Scoped approvals, canaries, waves and configuration drift | Real service disruption, bounded remediation and exact rollback | Integrity, permissions, audit evidence and safe restoration |
 
 > [!IMPORTANT]
-> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. Stable release is gated by exact-source owner review and all CI checks; inspect [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions) and [release-blocking remediation](https://github.com/Mishkaaass/fleet-management-platform/pull/1) before treating any candidate as released.
+> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. Stable release is gated by exact-source owner review and all CI checks; inspect [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions) and the [runtime security review](https://github.com/Mishkaaass/fleet-management-platform/pull/1) before treating any candidate as released.
 
 ## Quick start
 
-### 1 · Choose your environment
+<div align="center">
 
-| Environment | Recommended setup |
-| --- | --- |
-| Linux | Native Ubuntu/Debian development host. Recommended and owner-tested path. |
-| macOS | A local Linux virtual machine, with its browser and terminal inside the guest. Native macOS launch is not supported. |
-| Windows | A local Linux virtual machine is the straightforward option. WSL2 is an alternative only if it provides the required Linux tools and local rootful Docker daemon; this path has not been acceptance-tested. |
+| Linux | macOS | Windows |
+| :---: | :---: | :---: |
+| [**Native Linux →**](#linux) | [**Linux VM →**](#macos) | [**WSL2 or Linux VM →**](#windows) |
+| Recommended · acceptance-tested | Linux guest required | Linux guest required |
 
-For a Linux guest, provision sufficient disk and memory and follow the Linux commands below inside it. The Docker launcher requires a local rootful engine without user-namespace remapping. Docker Desktop on the host alone is not the supported engine. No cloud account or paid service is required.
+</div>
 
-**Requirements:** Git, Python 3.11–3.14 with venv, OpenSSL, Bash, and a browser. The recommended Docker mode also needs Docker Engine and Compose v2. Allow at least 8 GiB free disk, approximately 3 GiB available memory plus build headroom, and network access for the initial dependencies and images.
+Choose one installation path below. FleetOps runs real Linux diagnostics and uses Linux process and filesystem controls; the launcher deliberately refuses native macOS or Windows. The reference environment is native Linux on x86-64, with a local rootful Docker Engine. The macOS and Windows recipes are compatibility instructions, not claims of native support or completed cross-platform acceptance.
 
-<details>
-<summary><strong>Prepare a Debian/Ubuntu development machine</strong></summary>
+| Mode | What runs | Requirements |
+| --- | --- | --- |
+| Full experience (recommended) | Four agents, controller, PostgreSQL, complete guided console | Linux, Git, Python 3.11–3.14 + venv, OpenSSL, Bash, Docker Engine + Compose v2, browser |
+| Lightweight experience | Two Linux processes, controller, SQLite, guided console | Linux, Git, Python 3.11–3.14 + venv, OpenSSL, Bash, Go 1.23+, Debian package tools, browser |
 
-Install missing prerequisites using your approved package manager. For example, on your own development machine:
+Allow at least 8 GiB of free disk and approximately 3 GiB of available memory plus build headroom in the reference Docker environment. For a VM, 4 vCPUs, 8 GiB RAM and a 40 GiB virtual disk are reasonable starting allocations if your host can spare them. Initial dependency and image downloads require internet access. No cloud account, API key, paid service or production machine is needed.
+
+### Linux
+
+**Step 1 — Prepare a local development machine.** On Ubuntu/Debian, install missing tools:
 
 ```bash
 sudo apt-get update
-sudo apt-get install git python3 python3-venv openssl
+sudo apt-get install -y git python3 python3-venv openssl
 ```
 
-Use the official Docker Engine installation instructions for your distribution; do not change permissions on the Docker socket or run the entire app as root.
+Install Docker Engine and its Compose v2 plugin if they are not already available. Follow the [official Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/) or [Debian instructions](https://docs.docker.com/engine/install/debian/) for your distribution and release. Use the official local rootful engine; do not use a remote context, rootless Docker, or user-namespace remapping for this lab.
+
+Verify the prerequisites:
 
 ```bash
 python3 --version
@@ -79,11 +86,9 @@ docker version
 docker compose version
 ```
 
-If local Docker access is explicitly authorized through sudo, the checks can be run with sudo and the launcher has a dedicated flag for that access path.
+If only the Docker checks report a permissions error and your account has approved sudo access, use `sudo docker version` and `sudo docker compose version` instead. Never make the Docker socket world-writable.
 
-</details>
-
-### 2 · Clone and launch the full experience
+**Step 2 — Clone and launch.**
 
 ```bash
 git clone https://github.com/Mishkaaass/fleet-management-platform.git
@@ -91,35 +96,110 @@ cd fleet-management-platform
 bash scripts/start-experience.sh --nodes 4 --docker
 ```
 
-If your machine uses sudo for authorized Docker operations:
+If Docker requires sudo, use this launch command **instead**:
 
 ```bash
 bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
 ```
 
-The launcher creates an isolated Compose project, fresh TLS identities, a PostgreSQL database, a controller and four individually scoped agent containers. It waits until all expected agents are online. Initial builds download dependencies; no global package installation is performed by the launcher.
+The launcher creates a unique local Compose project, fresh TLS identities, PostgreSQL, the controller and four separately scoped agents. It waits for their enrollment and health observations. Leave the terminal open, then follow [Open the console](#open-the-console).
 
-### 3 · Open the private console
+### macOS
 
-Open the **complete local URL** printed in the terminal, including its private session fragment. Keep that terminal open. The console opens at **Start here**; no additional account or login service is required.
+Use a Linux VM. Docker Desktop and Homebrew Python on macOS alone do not satisfy the Linux host checks.
 
-- Select the recommended first step and follow the instructions shown on the operation page.
-- Inspect the measured result. **Next** advances after verification; **Previous step** returns one step.
-- **All steps** allows direct navigation. **Start over** returns to step 1 without clearing the machines, audit trail or verified results.
-- **Explore the console** leaves the guide. Reopen **Start here** to resume.
-- Stop the lab with **Ctrl+C** in its launcher terminal. Normal cleanup removes only its containers and networks, retaining volumes, images and private evidence.
+**Step 1 — Create a Linux desktop VM.**
 
-Never share the complete session URL, the private `.lab` directory, credentials or raw evidence.
+1. Download [UTM for Mac](https://mac.getutm.app/) or use an existing Linux-compatible hypervisor.
+2. Download an official [Ubuntu image](https://ubuntu.com/download). Match the guest architecture to your Mac: ARM64 on Apple silicon; AMD64/x86-64 on Intel. Prefer hardware virtualization rather than emulating x86 on Apple silicon.
+3. Create a virtualized Linux guest, allocate memory/disk as described above, and complete the Ubuntu installation. Use a desktop image or install a desktop/browser in the guest if using a server image. Keep networking private; ordinary NAT is enough for the downloads.
 
-### Lightweight mode · no Docker
-
-For a native Linux process lab, install Go 1.23+ and Debian package tools (`dpkg`, `dpkg-deb`, `dpkg-query`) as well as the Python prerequisites. Then run:
+**Step 2 — In the Ubuntu VM, not in macOS Terminal, prepare the runtime.**
 
 ```bash
+uname -s
+uname -m
+sudo apt-get update
+sudo apt-get install -y git python3 python3-venv openssl
+```
+
+The first command must print `Linux`. Install [Docker Engine + Compose v2 inside Ubuntu](https://docs.docker.com/engine/install/ubuntu/), then verify `sudo docker version` and `sudo docker compose version`.
+
+**Step 3 — Launch and open the browser inside the same VM.**
+
+```bash
+git clone https://github.com/Mishkaaass/fleet-management-platform.git
+cd fleet-management-platform
+bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
+```
+
+Use the private URL printed in the guest terminal, in the guest's browser. This keeps the operator interface on Linux loopback without host port publishing. If resources are constrained, use [Lightweight mode](#lightweight-mode) in the guest. The ARM64 and macOS-hosted VM paths still require independent acceptance; the reference CI is x86-64 Linux.
+
+### Windows
+
+**Option A — WSL2 (convenient, experimental).** Use the [official WSL setup guide](https://learn.microsoft.com/windows/wsl/install). In an administrator PowerShell, on a supported Windows installation:
+
+```powershell
+wsl --install -d Ubuntu-24.04
+```
+
+Restart Windows if requested, open the Ubuntu terminal from Start, and complete Linux username/password setup. If Ubuntu is already installed, check it is WSL2 using `wsl -l -v` in PowerShell. Use the existing Ubuntu instance rather than reinstalling it.
+
+Run the following **inside Ubuntu**, not PowerShell:
+
+```bash
+uname -s
+sudo apt-get update
+sudo apt-get install -y git python3 python3-venv openssl
+```
+
+Install a supported [Go toolchain](https://go.dev/doc/install) (1.23 or newer) inside WSL and verify `go version`. For the initial lightweight run:
+
+```bash
+cd ~
+git clone https://github.com/Mishkaaass/fleet-management-platform.git
+cd fleet-management-platform
 bash scripts/start-experience.sh --nodes 2
 ```
 
-This mode runs real Linux processes and persists jobs in SQLite. It is useful for slower laptops and for examining the protocol; Docker mode provides separate container namespaces and PostgreSQL. Both modes support 2–8 agents, subject to resource and capability checks.
+Keep the repo on the Linux filesystem, not under `/mnt/c`. Try opening the printed complete `127.0.0.1` URL in your Windows browser using WSL's normal localhost forwarding. Do not change the URL to a public IP or bind FleetOps to all interfaces. If forwarding or Linux process checks fail, use Option B. WSL2 has not passed the reference acceptance suite.
+
+**Option B — Linux desktop VM (full Docker experience).** Create an Ubuntu Linux VM using a hypervisor available on your Windows machine, such as [Hyper-V on supported editions](https://learn.microsoft.com/windows-server/virtualization/hyper-v/get-started/install-hyper-v) or [VirtualBox](https://www.virtualbox.org/). Allocate memory/disk, install Ubuntu and Docker Engine + Compose inside the guest, and execute the Linux installation steps there. In the guest terminal:
+
+```bash
+git clone https://github.com/Mishkaaass/fleet-management-platform.git
+cd fleet-management-platform
+bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
+```
+
+Open the private URL in the Linux guest browser. Docker Desktop integration with WSL is not the reference configuration; do not weaken engine or interface checks to force it to work.
+
+### Open the console
+
+When initialization finishes, the terminal prints `FleetOps | PRIVATE LOCAL SESSION` followed by an `Open:` URL. Copy the **entire** URL, including the private fragment, into the browser described above. The default page is **Start here**.
+
+| Control | What it does |
+| --- | --- |
+| Start here | Opens the recommended guided operation |
+| Next | Advances through the verified workflow |
+| Previous step | Returns to the preceding step |
+| All steps | Opens the numbered guide plan |
+| Start over | Returns to step 1 without resetting machines or evidence |
+| Explore the console | Switches to free exploration |
+
+An outstanding operation or approval must be resolved first. Navigation does not submit or approve changes. Stop the lab with **Ctrl+C** in the original terminal. Normal cleanup removes only that lab's containers and networks; images, volumes and private evidence remain. To start a fresh lab later, run the same launch command again. Never share your private URL or `.lab` contents.
+
+### Lightweight mode
+
+No Docker is required. Install Go 1.23+ using [Go installation instructions](https://go.dev/doc/install) and Debian package tools (`dpkg`, `dpkg-deb`, `dpkg-query`) in the Linux host or guest. From the cloned repository:
+
+```bash
+go version
+dpkg --version
+bash scripts/start-experience.sh --nodes 2
+```
+
+This mode runs real Linux processes and persists jobs in SQLite. Both modes support 2–8 nodes subject to local resource and capability checks. Docker mode provides separate container namespaces, persistent node volumes and PostgreSQL.
 
 ## Your first operator shift
 
@@ -249,7 +329,7 @@ The following are historical owner-run measurements, not production benchmarks o
 | Failed canary rollback, exact digest restored | 3.173 s |
 | Mean detection-to-resolution across agents | 644 ms |
 
-The owner also verified direct Chrome-to-PostgreSQL communication, scoped Docker diagnostics, guide navigation, per-node histories, change approvals and the private package lifecycle. Subsequent readback corrections were required before successful local publication. See [historical acceptance](docs/ACCEPTANCE.md), [current Actions](https://github.com/Mishkaaass/fleet-management-platform/actions), and [release gates](docs/RELEASE.md) for revision-specific status.
+The owner also verified direct Chrome-to-PostgreSQL communication, scoped Docker diagnostics, guide navigation, per-node histories, change approvals and the private package lifecycle. Subsequent readback corrections were required before successful local publication. The [18 Dec 2026 candidate CI run](https://github.com/Mishkaaass/fleet-management-platform/actions/runs/50330303908) passed all five gates, including PostgreSQL, direct browser acceptance, exact-image vulnerability scans and SBOM generation. That evidence applies to its tested revision. See [historical acceptance](docs/ACCEPTANCE.md), [current Actions](https://github.com/Mishkaaass/fleet-management-platform/actions), and [release gates](docs/RELEASE.md) for revision-specific status.
 
 ## Verify it yourself
 

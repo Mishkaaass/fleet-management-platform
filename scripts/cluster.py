@@ -26,7 +26,7 @@ def node_ids(count):
     return [f'node-{i:02}' for i in range(1, count+1)]
 
 
-POSTGRES_TAG = "postgres:16-bookworm"
+POSTGRES_TAG = "postgres:16-alpine3.24"
 PROJECT_RE = re.compile(r"fleet-cluster-[a-f0-9]{12}")
 POSTGRES_RE = re.compile(r"(?:docker.io/library/)?postgres@sha256:[a-f0-9]{64}")
 
@@ -44,6 +44,42 @@ def select_postgres_digest(digests):
     if len(found) != 1:
         raise RuntimeError("expected exactly one official PostgreSQL registry digest")
     return found.pop()
+
+def verify_database_runtime(engine, env, image):
+    """Inspect the exact local candidate before scanning or starting it."""
+    raw = subprocess.check_output(engine+['image','inspect','--format','{{json .}}',image],
+                                  env=env,text=True,timeout=30)
+    info = json.loads(raw)
+    image_id = info.get('Id','')
+    layers = info.get('RootFS',{}).get('Layers') or []
+    settings = info.get('Config') or {}
+    if (not re.fullmatch(r'sha256:[0-9a-f]{64}',image_id) or len(layers)!=1
+            or not re.fullmatch(r'sha256:[0-9a-f]{64}',layers[0])):
+        raise RuntimeError('database image must contain exactly one clean filesystem layer')
+    if (settings.get('Entrypoint')!=['docker-entrypoint.sh'] or settings.get('Cmd')!=['postgres']
+            or settings.get('StopSignal')!='SIGINT' or settings.get('User','') not in ('','0','root')
+            or 'PGDATA=/var/lib/postgresql/data' not in (settings.get('Env') or [])
+            or '/var/lib/postgresql/data' not in (settings.get('Volumes') or {})):
+        raise RuntimeError('unexpected PostgreSQL image startup contract')
+    # Execute only fixed, read-only checks on the inspected image ID. No
+    # published ports, network, host binds, credentials or interactive input.
+    check = ('test "$(id -u)" = "$(id -u postgres)" && test "$(id -u)" != 0 '
+             '&& test -f /usr/local/bin/gosu && test ! -L /usr/local/bin/gosu '
+             '&& test -x /usr/local/bin/gosu '
+             '&& cmp -s /usr/local/bin/gosu "$(command -v su-exec)" '
+             '&& apk info -e su-exec >/dev/null '
+             '&& test -x /usr/local/bin/docker-entrypoint.sh '
+             '&& postgres --version')
+    result = subprocess.run(engine+['run','--rm','--pull=never','--network','none',
+                                    '--read-only','--user','postgres','--cap-drop','ALL',
+                                    '--security-opt','no-new-privileges:true','--entrypoint','/bin/sh',
+                                    image_id,'-ec',check],env=env,stdin=subprocess.DEVNULL,
+                            capture_output=True,text=True,check=True,timeout=60)
+    if not re.search(r'PostgreSQL\) 16\.',result.stdout):
+        raise RuntimeError('expected PostgreSQL major version 16')
+    print('Verified database candidate: one filesystem layer, packaged su-exec bytes, nonroot PostgreSQL 16',flush=True)
+    return image_id
+
 
 def active_fleet_projects(engine, env):
     """Read only: do not stop another session on behalf of a new launcher."""
@@ -83,13 +119,14 @@ def config(state, project, count, uid, gid, admin, password, monitor=False, flee
         return [f'{state / (name+ext)}:/tls/{dest}:ro' for name,ext,dest in
                 [('ca','.crt','ca.crt'),(ident,'.crt','identity.crt'),(ident,'.key','identity.key')]]
     tls = ['--ca','/tls/ca.crt','--cert','/tls/identity.crt','--key','/tls/identity.key']
-    services = {'database': {'image':POSTGRES_TAG,
+    services = {'database': {'image':project+':postgres-candidate',
+        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','target':'database-runtime','args':{'POSTGRES_BASE':POSTGRES_TAG}},
         'environment':{'POSTGRES_USER':'postgres','POSTGRES_DB':'fleet_lab','POSTGRES_PASSWORD':admin,'FLEET_DB_PASSWORD':password},
         'volumes':['database-data:/var/lib/postgresql/data',f'{ROOT / "deploy/postgres/init.sh"}:/docker-entrypoint-initdb.d/10-fleet.sh:ro'],
         'networks':['database'], 'healthcheck':{'test':['CMD-SHELL',"PGPASSWORD=\"$$FLEET_DB_PASSWORD\" psql -h 127.0.0.1 -U fleet_app -d fleet_lab -tAc 'SELECT 1'"], 'interval':'2s','timeout':'3s','retries':40},
         'mem_limit':'512m','cpus':0.75,'pids_limit':128,'restart':'no','logging':common['logging']}}
     services['controller'] = {**common,'mem_limit':'384m','cpus':1.0,
-        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','args':{'LAB_UID':str(uid),'LAB_GID':str(gid)}},
+        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','target':'fleet-runtime','args':{'LAB_UID':str(uid),'LAB_GID':str(gid)}},
         'command':['python','-m','fleet.server',*tls,'--port-file','/tmp/port','--port','50051','--container-lab'],
         'environment':{'FLEET_DATABASE_URL':f'postgresql://fleet_app:{password}@database:5432/fleet_lab'},
         'volumes':certs('fleet-controller'),'networks':['agents','database','edge'],
@@ -167,14 +204,20 @@ class Cluster:
         security=subprocess.check_output(self.engine+['info','--format','{{json .SecurityOptions}}'],env=self.env,text=True)
         if 'rootless' in security or 'userns' in security: raise RuntimeError('rootful Docker without user namespace remap is required for this candidate')
         pg=resolve_postgres(self.engine,self.env)
-        cfg=json.loads(self.file.read_text());cfg['services']['database']['image']=pg
+        cfg=json.loads(self.file.read_text())
+        cfg['services']['database']['build']['args']['POSTGRES_BASE']=pg
+        database_image=cfg['services']['database']['image']
         self.file.write_text(json.dumps(cfg,indent=2))
-        (self.state/'image-lock.json').write_text(json.dumps({'postgres':pg},indent=2)+'\n')
+        (self.state/'image-lock.json').write_text(json.dumps({'postgres':pg,'postgres_runtime':database_image},indent=2)+'\n')
         self.compose('config','--quiet')
-        self.compose('build','controller')
+        # CI must fetch current signed package updates, not reuse a stale APT
+        # layer. Build both exact local candidates before scanning either one.
+        build_flags=['--no-cache'] if self.scan else []
+        self.compose('build',*build_flags,'controller','database')
+        verify_database_runtime(self.engine,self.env,database_image)
         if self.scan:
             from scripts.scan import scan_images
-            scan_images(self.engine,self.env,self.state,self.project+':candidate',pg)
+            scan_images(self.engine,self.env,self.state,self.project+':candidate',database_image)
         self.started=True
         self.compose('up','-d','--no-build','--pull','never')
         port=self.compose('port','controller','50051',capture=True).strip()

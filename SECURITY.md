@@ -50,9 +50,27 @@ customer data is required.
   is on a dedicated internal network. Agent and controller containers are
   non-root with dropped capabilities and read-only root filesystems. Their
   TLS files are per identity. Local Docker administrators remain trusted.
-- The Go/Python container bases are pinned to owner-observed registry digests;
-  PostgreSQL is resolved to a registry digest for each run. The candidate
-  pins have not passed the new image scans. The standalone PostgreSQL example
+- The Go/Python container bases are pinned to official registry digests;
+  PostgreSQL 16 on Alpine 3.24 is resolved to a registry digest for each run.
+  The Debian 13 Python runtime replaces Debian 12 in response to the
+  release-blocking CVE-2025-7458 and CVE-2023-45853 findings. The following
+  candidate build also applies signed distribution package updates to both
+  runtime images, and removes unused Python installation/bootstrap tooling
+  after dependency validation. CI builds with no cache before image scans.
+  The database candidate uses Alpine rather than Debian's still-affected
+  libxml2 build (CVE-2026-6653). The old Go-compiled gosu executable is removed;
+  the official entrypoint's user-switch command uses a byte-identical copy of
+  the distribution's su-exec executable. The final database image contains
+  only the effective patched filesystem, not inherited layers with removed
+  files; package metadata is retained. Build-time UID/GID checks and a bounded
+  read-only Docker check verify the final image contract and replacement bytes
+  before the unchanged image scan. Fresh lab volumes only; no migration of an
+  existing database is implied.
+  Distribution updates are resolved at build time, not a byte-reproducible package lock;
+  each tested image is recorded by exact local ID. Both image reports and
+  SBOMs are collected even when a vulnerability gate fails; a success manifest
+  is issued only if both images pass the unchanged gates. No exception or
+  passing scan is claimed from this remediation alone. The standalone PostgreSQL example
   uses a mutable development tag and is not the release gate. The CA
   expires after two days; retained private state is forensic lab evidence,
   not a supported persistent production deployment.
