@@ -2,26 +2,88 @@
 
 # FleetOps
 
-**A secure, observable control plane for operating Linux fleets.**
+### One control plane. Four real Linux agents. A complete operator experience.
 
-[![Fleet verification](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/Mishkaaass/fleet-management-platform)](LICENSE)
+**Discover machines, approve changes, recover from failures and investigate integrity deviations — without losing track of what actually happened.**
 
-Go · Python · gRPC · mTLS · PostgreSQL · Docker · Linux
+[![Verification](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-14775f?style=flat-square)](LICENSE)
+[![Release status](https://img.shields.io/github/v/release/Mishkaaass/fleet-management-platform?style=flat-square&include_prereleases)](https://github.com/Mishkaaass/fleet-management-platform/releases)
 
-[Quick start](#quick-start) · [Operator walkthrough](#operator-walkthrough) · [Architecture](#architecture) · [Engineering evidence](#engineering-evidence) · [Security](SECURITY.md)
+<sub><strong>Control plane & agents</strong></sub>
+
+[![Python](https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white)](fleet/)
+[![Go](https://img.shields.io/badge/Go-00ADD8?style=flat&logo=go&logoColor=white)](cmd/fleet-node/)
+[![gRPC](https://img.shields.io/badge/gRPC-007A78?style=flat)](proto/fleet.proto)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)](docs/POSTGRES.md)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat&logo=sqlite&logoColor=white)](fleet/store.py)
+
+<sub><strong>Runtime, delivery & security</strong></sub>
+
+[![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat&logo=linux&logoColor=black)](#quick-start)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)](docs/CLUSTER.md)
+[![Mutual TLS](https://img.shields.io/badge/mTLS-Identity%20bound-14775f?style=flat)](SECURITY.md)
+[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=flat&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![Trivy](https://img.shields.io/badge/Trivy-Image%20scanning-1904DA?style=flat)](scripts/scan.py)
+[![CycloneDX](https://img.shields.io/badge/CycloneDX-SBOM-2756A3?style=flat)](docs/RELEASE.md)
+
+[**Run FleetOps**](#quick-start) · [**First operator shift**](#your-first-operator-shift) · [**Architecture**](#system-architecture) · [**Verify everything**](#verify-it-yourself) · [**Troubleshooting**](#troubleshooting)
 
 </div>
 
-## The problem
+---
 
-Operating many Linux machines through individual SSH sessions makes routine updates, configuration changes, failure recovery and incident investigation difficult to coordinate and verify. FleetOps brings these operations into one authenticated control plane, with explicit target selection, measured preflight state, durable jobs, controlled deployment waves and independently verified results.
+## The problem FleetOps solves
 
-This independent engineering lab demonstrates the actual mechanisms on isolated Linux agents. It is not a dashboard backed by fake data, a production SSH broker, or a claim of enterprise security certification.
+Managing a fleet through individual SSH sessions makes it difficult to know which machines are healthy, which software version is actually active, whether a change affected the intended targets, and whether a failed deployment was truly recovered.
+
+FleetOps brings these questions into a single authenticated control plane. The project is built around the idea that **an operation is not complete just because a command exited successfully**. Measure the before-state, approve the scope, execute the change, and verify the resulting state independently.
+
+| Discover | Change | Recover | Investigate |
+| --- | --- | --- | --- |
+| Actual inventory, disk, health and package observations | Scoped approvals, canaries, waves and configuration drift | Real service disruption, bounded remediation and exact rollback | Integrity, permissions, audit evidence and safe restoration |
+
+> [!IMPORTANT]
+> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. Stable release is gated by exact-source owner review and all CI checks; inspect [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions) and [release-blocking remediation](https://github.com/Mishkaaass/fleet-management-platform/pull/1) before treating any candidate as released.
 
 ## Quick start
 
-**Recommended:** a Linux host with Python 3.11–3.14 and venv, OpenSSL, local rootful Docker Engine, Compose v2 and a browser. Initial dependency and image downloads require internet. Four agents are recommended for the complete operator experience; the launcher checks available resources and rejects concurrent Fleet labs.
+### 1 · Choose your environment
+
+| Environment | Recommended setup |
+| --- | --- |
+| Linux | Native Ubuntu/Debian development host. Recommended and owner-tested path. |
+| macOS | A local Linux virtual machine, with its browser and terminal inside the guest. Native macOS launch is not supported. |
+| Windows | A local Linux virtual machine is the straightforward option. WSL2 is an alternative only if it provides the required Linux tools and local rootful Docker daemon; this path has not been acceptance-tested. |
+
+For a Linux guest, provision sufficient disk and memory and follow the Linux commands below inside it. The Docker launcher requires a local rootful engine without user-namespace remapping. Docker Desktop on the host alone is not the supported engine. No cloud account or paid service is required.
+
+**Requirements:** Git, Python 3.11–3.14 with venv, OpenSSL, Bash, and a browser. The recommended Docker mode also needs Docker Engine and Compose v2. Allow at least 8 GiB free disk, approximately 3 GiB available memory plus build headroom, and network access for the initial dependencies and images.
+
+<details>
+<summary><strong>Prepare a Debian/Ubuntu development machine</strong></summary>
+
+Install missing prerequisites using your approved package manager. For example, on your own development machine:
+
+```bash
+sudo apt-get update
+sudo apt-get install git python3 python3-venv openssl
+```
+
+Use the official Docker Engine installation instructions for your distribution; do not change permissions on the Docker socket or run the entire app as root.
+
+```bash
+python3 --version
+openssl version
+docker version
+docker compose version
+```
+
+If local Docker access is explicitly authorized through sudo, the checks can be run with sudo and the launcher has a dedicated flag for that access path.
+
+</details>
+
+### 2 · Clone and launch the full experience
 
 ```bash
 git clone https://github.com/Mishkaaass/fleet-management-platform.git
@@ -29,125 +91,243 @@ cd fleet-management-platform
 bash scripts/start-experience.sh --nodes 4 --docker
 ```
 
-If your local Docker permissions explicitly require sudo, append `--linux-sudo` to the last command. Do not run the entire application as root.
+If your machine uses sudo for authorized Docker operations:
 
-Open the complete private loopback URL printed by the launcher. **Start here** is the default page. Follow its first recommended action, inspect the measured result, then select **Next**. Use **Previous step**, **All steps**, **Start over**, or free exploration at any time when no operation or approval is pending. Start over changes only the guide position, not machine state or previously verified results. Stop the launcher with Ctrl+C. Never share the private session URL.
+```bash
+bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
+```
 
-For a lighter Linux process lab, install Go 1.23+ and Debian package tools for the package exercises, and run:
+The launcher creates an isolated Compose project, fresh TLS identities, a PostgreSQL database, a controller and four individually scoped agent containers. It waits until all expected agents are online. Initial builds download dependencies; no global package installation is performed by the launcher.
+
+### 3 · Open the private console
+
+Open the **complete local URL** printed in the terminal, including its private session fragment. Keep that terminal open. The console opens at **Start here**; no additional account or login service is required.
+
+- Select the recommended first step and follow the instructions shown on the operation page.
+- Inspect the measured result. **Next** advances after verification; **Previous step** returns one step.
+- **All steps** allows direct navigation. **Start over** returns to step 1 without clearing the machines, audit trail or verified results.
+- **Explore the console** leaves the guide. Reopen **Start here** to resume.
+- Stop the lab with **Ctrl+C** in its launcher terminal. Normal cleanup removes only its containers and networks, retaining volumes, images and private evidence.
+
+Never share the complete session URL, the private `.lab` directory, credentials or raw evidence.
+
+### Lightweight mode · no Docker
+
+For a native Linux process lab, install Go 1.23+ and Debian package tools (`dpkg`, `dpkg-deb`, `dpkg-query`) as well as the Python prerequisites. Then run:
 
 ```bash
 bash scripts/start-experience.sh --nodes 2
 ```
 
-This mode uses SQLite and requires no Docker or cloud account. Both modes execute real Linux work. The Docker version uses PostgreSQL and separately isolated agent containers, not separate physical hosts.
+This mode runs real Linux processes and persists jobs in SQLite. It is useful for slower laptops and for examining the protocol; Docker mode provides separate container namespaces and PostgreSQL. Both modes support 2–8 agents, subject to resource and capability checks.
 
-## Operator walkthrough
+## Your first operator shift
 
-Fifteen controller-verified milestones cover four chapters. Instructions stay visible on the actual operation page; reading a page or clicking Next cannot manufacture successful results.
+<div align="center">
 
-| Chapter | What you do | What you prove |
-| --- | --- | --- |
-| Discover & diagnose | Inspect each node, run catalog diagnostics, execute a scoped runbook | Actual machine inventory, health, package counts, per-node job records |
-| Control changes & recover | Approve updates and configuration changes, compare drift, test a bad release and a failed service, downgrade | Canary and waves, unchanged unselected nodes, exact rollback, scoped automatic recovery |
-| Maintain packages | Install a pilot package, upgrade, delay or cancel maintenance, restore a failed package, remove it | Real isolated dpkg database and payload verification, persistence across restart |
-| Investigate security | Audit all nodes, approve a harmless file-integrity deviation, inspect findings, restore | Measured hashes, permissions and process controls, independent file readback and exact restoration |
+**15 guided workflows · actual controller results · English / Hebrew console**
 
-[Step-by-step reviewer guide](docs/REVIEW.md) · [Console behavior](docs/EXPERIENCE.md) · [Security exercise](docs/SECURITY_LAB.md)
-
-### What makes a change safe?
-
-1. Select the exact scope and collect current measurements.
-2. Review the before-state and approve or reject explicitly.
-3. Verify the baseline again; start with one canary.
-4. Expand in bounded waves only after successful verification.
-5. Confirm actual after-state, or restore the previous artifact/configuration/package and verify again.
-
-Rejected changes do not submit mutation jobs. A delayed start can be cancelled before mutation. Read-only replay never repeats work. Per-node history remains independently accessible beyond the global 50-job window.
-
-### Inspect a node independently
-
-From another terminal in the same running Docker checkout:
-
-```bash
-.venv/bin/python scripts/connect-node.py node-04
-# Explicit opt-in local, unprivileged container shell:
-.venv/bin/python scripts/connect-node.py node-04 --shell
-```
-
-Append `--linux-sudo` only if needed. The browser Terminal offers fixed, audited commands; it is not an unrestricted shell or SSH server. The optional local shell targets only a validated lab agent container. Work orders preserve a reproducible evidence trail.
-
-## Architecture
+</div>
 
 ```mermaid
 flowchart LR
-  U[Operator console / CLI] -->|Loopback HTTP + private session| O[Operator client]
-  O -->|mTLS gRPC| C[Python control plane]
-  C <-->|Atomic jobs + audit| D[(PostgreSQL / SQLite)]
-  A[Linux agents] <-->|mTLS: heartbeat / claim / complete| C
-  A --> G[Go inventory + versioned service]
-  A --> W[Scoped worker, configuration, dpkg, integrity]
+    A["01 · Discover & diagnose"] --> B["02 · Control changes & recover"]
+    B --> C["03 · Maintain packages"]
+    C --> D["04 · Investigate security"]
+    D --> E["Review verified evidence"]
 ```
 
-| Component | Responsibility |
-| --- | --- |
-| Python control plane | Authenticates requests, enforces action and target policy, persists jobs, leases and audit, coordinates deployment and recovery. |
-| Linux agent | Authenticates with a unique certificate, claims its own work, executes an allowlisted action and returns measured evidence. |
-| Go helper | Collects Linux inventory and implements the genuinely compiled versioned release artifacts and demo service. |
-| PostgreSQL / SQLite | Stores job, identity, rollout, health and audit state. |
-| Operator console | Displays measured state, guides experiments, scopes approvals, exports evidence and replays actual events. |
+| Chapter | What to do | What proves success |
+| --- | --- | --- |
+| Discover & diagnose | Open Fleet, inspect a node, run a terminal diagnostic and a scoped runbook. | Measured inventory, health and persisted job IDs for the chosen nodes. |
+| Control changes & recover | Approve a one-node pilot, converge fleet drift, change configuration, test a bad release and recover a failed service. | Canary result, verified waves, unchanged unselected machines and exact rollback. |
+| Maintain packages | Install the teaching package, upgrade the fleet, observe or cancel a delayed start, test a broken package and remove it. | Actual private dpkg registrations and payload digests, before/after evidence. |
+| Investigate security | Audit all nodes, approve a harmless integrity deviation on one node, inspect the findings and restore the fixture. | Measured hashes and modes, separate process controls, independent readback and restored state. |
 
-The protocol uses bounded **at-least-once delivery**, fenced attempts and persistent idempotency, not exactly-once delivery. Expired leases can be retried; stale completions are rejected. Identical request IDs return the existing job; conflicting reuse fails. A failed canary stops expansion and verifies restoration of the exact prior artifact digest.
+### Follow one failed deployment
+
+1. In **Work orders**, prepare a software change using the intentionally unhealthy catalog release.
+2. Select the intended nodes and one canary. Read the measured baseline and approve.
+3. The controller verifies the canary before allowing the next wave. Its unhealthy result blocks expansion.
+4. Inspect the rollback and compare the previous and restored artifact digests.
+5. Open **Live activity** to review the original events. Replay is read-only and does not repeat work.
+
+```mermaid
+flowchart TD
+    A[Select targets] --> B[Measure baseline]
+    B --> C{Operator approves?}
+    C -->|Reject| D[No mutation]
+    C -->|Approve| E[Recheck baseline]
+    E --> F[Activate canary]
+    F --> G{Health and identity verified?}
+    G -->|Yes| H[Bounded waves]
+    H --> I[Verify final state]
+    G -->|No| J[Stop expansion]
+    J --> K[Restore exact prior artifact]
+    K --> L[Verify restored state]
+```
+
+### Independent machine inspection
+
+Open a second terminal **in the same running Docker checkout**:
+
+```bash
+.venv/bin/python scripts/connect-node.py node-04
+```
+
+For an explicit local, nonroot container shell:
+
+```bash
+.venv/bin/python scripts/connect-node.py node-04 --shell
+```
+
+Append `--linux-sudo` only when necessary. Use an actual enrolled node ID (node-02 in a two-node lab). The browser Terminal runs a fixed command catalog; it is not an unrestricted remote shell. The separate local helper verifies the container identity, ownership and isolation settings before connecting.
+
+[Detailed operator walkthrough](docs/REVIEW.md) · [Package exercise](docs/PACKAGES.md) · [Security investigation](docs/SECURITY_LAB.md)
+
+## System architecture
+
+```mermaid
+flowchart TB
+    subgraph Host["Trusted local Linux host"]
+        U["Browser · CLI · Guided console"]
+        O["Operator client"]
+        U -->|Loopback HTTP / session| O
+        subgraph Control["Control plane"]
+            C["Python controller"]
+            DB[("PostgreSQL / SQLite")]
+            C <-->|Transactions · jobs · audit| DB
+        end
+        O -->|mTLS gRPC| C
+        subgraph Fleet["Isolated lab fleet"]
+            N1["Node 01"]
+            N2["Node 02"]
+            N3["Node 03"]
+            N4["Node 04"]
+            N1 --- W1["Go helper / worker"]
+            N2 --- W2["Go helper / worker"]
+            N3 --- W3["Go helper / worker"]
+            N4 --- W4["Go helper / worker"]
+        end
+        C <-->|Authenticated jobs / observations| N1
+        C <-->|Authenticated jobs / observations| N2
+        C <-->|Authenticated jobs / observations| N3
+        C <-->|Authenticated jobs / observations| N4
+    end
+```
+
+The process mode uses SQLite and local agents; the Compose mode uses PostgreSQL, distinct agent containers, dedicated internal networks and persistent per-agent volumes. The controller is the only service with a published loopback port.
+
+### Why each technology exists
+
+| Technology | Responsibility |
+| --- | --- |
+| Python | Orchestrate bounded actions, job leases, rollout policies, verification and the operator API. |
+| Go | Collect Linux machine inventory and compile real versioned synthetic service artifacts. |
+| gRPC + mTLS | Authenticate controller/operator/agent communication and bind node identity to its certificate. |
+| PostgreSQL / SQLite | Store jobs, idempotency keys, health observations and transactional audit state. |
+| HTML, CSS, JavaScript | A responsive operator workspace with guided steps, scoped change approval and real event replay. |
+| Docker Compose | Isolate a reproducible local fleet with explicit resources, network boundaries and per-node state. |
+| GitHub Actions + Trivy + CycloneDX | Repeated integration tests, blocking vulnerability gates, source secret checks and software inventory. |
+
+### Reliability contract
+
+Jobs use **bounded at-least-once delivery**, fenced attempts and persistent idempotency — not exactly-once transport. Expired leases can be retried; stale completions are rejected. Reusing an identical request ID returns the existing job; conflicting reuse fails. Recovery is rate-limited, scoped to the demo worker and verified with a fresh probe. Stored observations can become stale; unknown is not healthy.
+
+[Protocol](proto/fleet.proto) · [Controller](fleet/server.py) · [State store](fleet/store.py) · [Rollout policy](docs/ROLLOUT.md) · [Reliability](docs/RELIABILITY.md)
 
 ## Engineering evidence
 
-Owner-reported results on **17 December 2026**, using the original v1.0.0-rc.4 on a local four-container PostgreSQL lab:
+The following are historical owner-run measurements, not production benchmarks or a claim that later source revisions have passed.
 
-| Measurement | Observed result |
+| Four-agent PostgreSQL run · 17 Dec 2026 | Observed |
 | --- | ---: |
-| Python unit tests | 86/86 passed |
-| Go vet / race | Passed |
-| Online and freshly service-probed agents | 4/4 |
-| Successful fleet-acceptance jobs | 46 |
-| Deliberately failed job | 1 (bad release) |
-| Healthy release rollout, waves 1/2/1 | 1,182.14 ms |
-| Failed canary rollback, exact digest restored | 3,095.86 ms |
-| Mean monitor detection-to-resolution across four nodes | 644.78 ms |
+| Online agents, freshly probed | 4 / 4 |
+| Successful fleet acceptance jobs | 46 |
+| Intentionally failed job | 1 |
+| Healthy rollout (waves 1 / 2 / 1) | 1.389 s |
+| Failed canary rollback, exact digest restored | 3.173 s |
+| Mean detection-to-resolution across agents | 644 ms |
 
-The direct Chrome/PostgreSQL review of that archive also passed onboarding navigation, independent Docker agent diagnostics, scoped commands and runbooks, all eleven base browser operations, per-node history, software/configuration change orders, maintenance cancellation and the complete private package lifecycle. The owner interrupted the review after package removal, before the security tail and final receipt. **The complete exact-source direct-browser review and GitHub CI remain required.** The finalization patch adds progress and bounded Docker waits, without changing the runtime features. These are local single-run observations, not production SLAs. See the [acceptance record](docs/ACCEPTANCE.md) for historical and remaining gates.
+The owner also verified direct Chrome-to-PostgreSQL communication, scoped Docker diagnostics, guide navigation, per-node histories, change approvals and the private package lifecycle. Subsequent readback corrections were required before successful local publication. See [historical acceptance](docs/ACCEPTANCE.md), [current Actions](https://github.com/Mishkaaass/fleet-management-platform/actions), and [release gates](docs/RELEASE.md) for revision-specific status.
 
-## Verification
+## Verify it yourself
 
-Stop any active Fleet lab first. Run the complete local checks:
+Stop any active Fleet session first. For the full local test suite, install the native Go toolchain, make, Node.js, Git, Python with venv, OpenSSL and a compatible browser.
 
 ```bash
 bash scripts/review.sh --docker
 ```
 
-Use `--linux-sudo` if local Docker access requires it. Go, make, Node.js, Git and browser system prerequisites are needed for the test suite. Existing Chrome/Chromium is preferred (important for Ubuntu 26.04); use `--browser-executable /usr/bin/google-chrome` to select explicitly. No global package installation or Docker pruning is performed.
+Use `--linux-sudo` if needed. The lighter process suite is `bash scripts/review.sh`. To use an existing Chrome installation:
 
-| CI gate | What it validates |
+```bash
+bash scripts/review.sh --docker --browser-executable /usr/bin/google-chrome
+```
+
+Add `--linux-sudo` to that command when required. Each review includes actual four-agent acceptance and direct browser tests. It does not silently fall back to indirect browser testing.
+
+| CI gate | What is required |
 | --- | --- |
-| Source and protocol | Exact publication manifest, Python suite, Go vet/race, JS and shell checks |
-| Process reference | Real SQLite agents, rollback, restart, health, offline rejoin and benchmark |
-| Browser process reference | Full direct Chromium acceptance on SQLite |
-| Supply chain | Trivy source secret and dependency vulnerability scans |
-| Container reference | Exact-image scans, CycloneDX SBOMs, PostgreSQL durability and full direct Chromium acceptance |
+| Source & protocol | Tracked publication boundary, Python tests, Go vet/race and syntax checks |
+| Process reference | Real agents, persistence, fault handling, offline rejoin and rollout |
+| Browser process reference | Direct Chromium acceptance on SQLite |
+| Supply chain | Blocking secret and dependency vulnerability scans |
+| Container reference | Exact runtime image scans, SBOMs, PostgreSQL persistence and full direct browser acceptance |
 
-The workflow is a gate, not evidence of a passing run until GitHub reports success. The stable release requires a successful review of these exact source bytes and all five CI jobs for the exact remote commit. The release gate downloads the verified CI artifact and attaches the scanned-image identities and CycloneDX SBOMs, without publishing private lab logs. See [release procedure](docs/RELEASE.md). Vulnerability scanning does not establish the absence of vulnerabilities.
+All five jobs must pass for the **exact remote main commit**, and a matching four-node PostgreSQL owner review must exist, before the stable release gate allows publication. A failed or interrupted test does not count as success. The gate attaches verified image identities and SBOMs, not private logs or database state.
+
+[CI workflow](.github/workflows/ci.yml) · [Release procedure](docs/RELEASE.md)
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Docker permission error | Verify authorized local engine access. Use `--linux-sudo` when needed; never chmod the Docker socket. |
+| Another Fleet lab is running | Return to its original terminal and stop it with Ctrl+C. The launcher deliberately refuses to stop unrelated sessions. |
+| Not enough memory or disk | Close other local workloads, free space deliberately, or start with two process-mode agents. Do not globally prune Docker. |
+| Startup failed or a node is missing | Read the exact project's private `container-status.log` and `container-tail.log` under `.lab`. Do not publish these raw logs. |
+| Browser install fails | Select your installed compatible Chrome/Chromium using `--browser-executable`; Ubuntu 26.04 may require an existing browser. |
+| Security gate fails | Inspect the failing image and full vulnerability report. Upgrade/remediate and rerun CI; do not ignore a finding just to publish. |
+
+For cleanup after an interrupted Docker session, use the actual project ID printed at launch. Preview first, then apply:
+
+```bash
+.venv/bin/python scripts/cleanup.py fleet-cluster-123456abcdef --linux-sudo
+.venv/bin/python scripts/cleanup.py fleet-cluster-123456abcdef --linux-sudo --apply
+```
+
+Replace the example ID; omit sudo if unnecessary. The helper refuses running projects and never removes their volumes or images. See [container guide](docs/CLUSTER.md).
 
 ## Security & boundaries
 
-- Mutual TLS between the controller, operators and agents; node-scoped identity and bounded action catalog.
-- Local-only browser interface with session authorization, origin checks and content security policy.
-- Explicit mutation approval, canary validation, bounded retries, durable audit and exact rollback checks.
-- Docker agent isolation: unprivileged process, dropped capabilities, read-only root filesystem and private state; no Docker socket exposed to agents.
-- Integrity audits measure a private policy fixture, managed executable digest and permissions, identity-key metadata, UID and process controls. The defensive exercise changes only a fixed non-executable fixture. Passing these checks is not evidence that an OS is uncompromised.
-- The Debian lifecycle uses one trusted data-only package and a per-agent alternate dpkg root. It is not general OS patching or arbitrary package installation.
+- Certificate-bound identity, fixed actions, loopback session authorization, origin checks, bounded inputs and transactional job records.
+- Nonroot controller/agents, dropped capabilities, read-only container root filesystems, dedicated private state and no Docker socket mount.
+- Explicit scope and approval, measured baseline, verified canary and exact rollback.
+- Integrity observations read fixed files and selected process controls. The exercise modifies only a private non-executable policy fixture; it does not attack or weaken the host.
+- Package operations use a trusted data-only package in a private alternate dpkg root. They are not OS patch management.
+- No arbitrary remote commands, production enrollment, physical reboot, multi-tenant RBAC, certificate rotation, durable scheduler, HA or EDR claims. Ansible/systemd examples require independent deployment validation.
 
-This project does not provide production enrollment, arbitrary remote execution, host OS package upgrades, physical-machine reboot, durable maintenance scheduling, certificate rotation, HA or an EDR. Ansible/systemd staging examples require independent testing. Cleanup removes only the owned lab containers and networks; volumes, images and private evidence remain. Never publish `.lab`, credentials, private URLs or database contents.
+Read the [security model](SECURITY.md) before extending the lab. Vulnerability scans do not prove the absence of vulnerabilities; the current release status remains authoritative.
 
-## Further reading
+## Repository map
 
-[Deployment policy](docs/ROLLOUT.md) · [Reliability & metrics](docs/RELIABILITY.md) · [Container isolation](docs/CLUSTER.md) · [PostgreSQL](docs/POSTGRES.md) · [Package isolation](docs/PACKAGES.md) · [Development history](docs/DEVELOPMENT_HISTORY.md)
+| Path | Contents |
+| --- | --- |
+| [fleet/](fleet/) | Controller, protocol clients, agent, UI, state machine, health and security lab |
+| [cmd/fleet-node/](cmd/fleet-node/) | Native Linux helper and versioned synthetic worker |
+| [proto/](proto/) | gRPC service contract |
+| [deploy/](deploy/) | Container builds, database initialization and systemd staging example |
+| [scripts/](scripts/) | Launchers, acceptance, local node inspection, cleanup and release gates |
+| [tests/](tests/) | Policy, reliability, security, persistence and protocol tests |
+| [docs/](docs/) | Engineering guides, limitations, acceptance evidence and history |
 
-MIT licensed. Built as an independent engineering portfolio project.
+---
+
+<div align="center">
+
+**Built by [Moshe Bogo](https://github.com/Mishkaaass) · Independent software & operations engineering project**
+
+[MIT License](LICENSE) · [Engineering portfolio](https://github.com/Mishkaaass)
+
+</div>
