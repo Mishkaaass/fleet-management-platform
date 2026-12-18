@@ -26,7 +26,7 @@ def node_ids(count):
     return [f'node-{i:02}' for i in range(1, count+1)]
 
 
-POSTGRES_TAG = "postgres:16-bookworm"
+POSTGRES_TAG = "postgres:16-trixie"
 PROJECT_RE = re.compile(r"fleet-cluster-[a-f0-9]{12}")
 POSTGRES_RE = re.compile(r"(?:docker.io/library/)?postgres@sha256:[a-f0-9]{64}")
 

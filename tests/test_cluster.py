@@ -33,6 +33,7 @@ class ClusterTests(unittest.TestCase):
         self.assertTrue(cfg['networks']['agents']['internal'])
         self.assertTrue(cfg['networks']['database']['internal'])
         self.assertEqual(services['database']['networks'],['database'])
+        self.assertEqual(services['database']['image'],'postgres:16-trixie')
         self.assertNotIn('ports',services['database'])
         self.assertEqual(services['controller']['ports'],[{'target':50051,'host_ip':'127.0.0.1','protocol':'tcp'}])
         for i in range(1,9):

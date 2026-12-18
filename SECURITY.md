@@ -50,9 +50,12 @@ customer data is required.
   is on a dedicated internal network. Agent and controller containers are
   non-root with dropped capabilities and read-only root filesystems. Their
   TLS files are per identity. Local Docker administrators remain trusted.
-- The Go/Python container bases are pinned to owner-observed registry digests;
-  PostgreSQL is resolved to a registry digest for each run. The candidate
-  pins have not passed the new image scans. The standalone PostgreSQL example
+- The Go/Python container bases are pinned to official registry digests;
+  PostgreSQL 16 on Debian 13 is resolved to a registry digest for each run.
+  The Debian 13 Python runtime replaces Debian 12 in response to the
+  release-blocking CVE-2025-7458 and CVE-2023-45853 findings. All candidate
+  runtime images must still pass the unchanged Trivy gates; upstream
+  remediation status is not proof of a successful image scan. The standalone PostgreSQL example
   uses a mutable development tag and is not the release gate. The CA
   expires after two days; retained private state is forensic lab evidence,
   not a supported persistent production deployment.
