@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 from scripts.cluster import config, Cluster, select_postgres_digest, active_fleet_projects, require_resources
+from scripts.scan import scan_images
 from fleet.releases import ReleaseWorker, digest
 
 class ClusterTests(unittest.TestCase):
@@ -33,7 +34,10 @@ class ClusterTests(unittest.TestCase):
         self.assertTrue(cfg['networks']['agents']['internal'])
         self.assertTrue(cfg['networks']['database']['internal'])
         self.assertEqual(services['database']['networks'],['database'])
-        self.assertEqual(services['database']['image'],'postgres:16-trixie')
+        self.assertEqual(services['database']['image'],'fleet-cluster-123456abcdef:postgres-candidate')
+        self.assertEqual(services['database']['build']['args']['POSTGRES_BASE'],'postgres:16-trixie')
+        self.assertEqual(services['database']['build']['target'],'database-runtime')
+        self.assertEqual(services['controller']['build']['target'],'fleet-runtime')
         self.assertNotIn('ports',services['database'])
         self.assertEqual(services['controller']['ports'],[{'target':50051,'host_ip':'127.0.0.1','protocol':'tcp'}])
         for i in range(1,9):
@@ -79,6 +83,45 @@ class ClusterTests(unittest.TestCase):
             for command,limit in [('exec',60),('logs',60),('build',600),('up',240),('down',90),('stop',60)]:
                 cluster.compose(command)
                 self.assertEqual(run.call_args.kwargs['timeout'],limit)
+
+    def test_build_scans_both_patched_runtime_images_before_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cluster=Cluster.__new__(Cluster)
+            cluster.state=Path(tmp);cluster.project='fleet-cluster-123456abcdef'
+            cluster.file=cluster.state/'compose.json';cluster.nodes=2
+            cluster.file.write_text(json.dumps(config(cluster.state,cluster.project,2,1000,1000,'a'*48,'b'*48)))
+            cluster.engine=['docker'];cluster.env={};cluster.scan=True;cluster.started=False
+            cluster.compose=Mock()
+            base='postgres@sha256:'+'a'*64
+            with patch('scripts.cluster.resolve_postgres',return_value=base), patch('scripts.cluster.subprocess.check_output',return_value='[]'), patch('scripts.scan.scan_images',side_effect=RuntimeError('blocked')) as scan:
+                with self.assertRaisesRegex(RuntimeError,'blocked'):
+                    cluster.start()
+            cfg=json.loads(cluster.file.read_text())
+            self.assertEqual(cfg['services']['database']['build']['args']['POSTGRES_BASE'],base)
+            self.assertEqual(cfg['services']['database']['image'],cluster.project+':postgres-candidate')
+            cluster.compose.assert_any_call('build','--no-cache','controller','database')
+            scan.assert_called_once_with(cluster.engine,cluster.env,cluster.state,cluster.project+':candidate',cluster.project+':postgres-candidate')
+            self.assertFalse(cluster.started)
+            self.assertFalse(any(c.args[0]=='up' for c in cluster.compose.call_args_list))
+
+    def test_both_images_report_even_when_first_gate_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);manifest=state/'scanned-images.json'
+            manifest.write_text('stale')
+            def scan_command(args,**kwargs):
+                failed=args[-1]=='sha256:'+'a'*64 and 'CRITICAL' in args
+                return Mock(returncode=1 if failed else 0)
+            with patch('scripts.scan.subprocess.check_output',side_effect=['sha256:'+'a'*64,'sha256:'+'b'*64]) as inspect, patch('scripts.scan.subprocess.run',side_effect=scan_command) as run:
+                with self.assertRaisesRegex(RuntimeError,'fleet: CRITICAL'):
+                    scan_images(['docker'],{},state,'fleet-image','db-image')
+            self.assertEqual(inspect.call_count,2)
+            self.assertEqual(run.call_count,8)
+            self.assertFalse(manifest.exists())
+            for role,image in [('fleet','a'),('postgres','b')]:
+                commands=[c.args[0] for c in run.call_args_list if c.args[0][-1]=='sha256:'+image*64]
+                self.assertTrue(any(str(state/f'{role}-sbom.json') in c for c in commands))
+                self.assertTrue(any('CRITICAL' in c and '--ignore-unfixed' not in c and '--exit-code' in c for c in commands))
+                self.assertTrue(any('HIGH' in c and '--ignore-unfixed' in c and '--exit-code' in c for c in commands))
 
     def test_startup_does_not_hide_deterministic_rpc_failure(self):
         class Failure(grpc.RpcError):

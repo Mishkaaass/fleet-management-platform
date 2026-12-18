@@ -53,9 +53,15 @@ customer data is required.
 - The Go/Python container bases are pinned to official registry digests;
   PostgreSQL 16 on Debian 13 is resolved to a registry digest for each run.
   The Debian 13 Python runtime replaces Debian 12 in response to the
-  release-blocking CVE-2025-7458 and CVE-2023-45853 findings. All candidate
-  runtime images must still pass the unchanged Trivy gates; upstream
-  remediation status is not proof of a successful image scan. The standalone PostgreSQL example
+  release-blocking CVE-2025-7458 and CVE-2023-45853 findings. The following
+  candidate build also applies signed distribution package updates to both
+  runtime images, and removes unused Python installation/bootstrap tooling
+  after dependency validation. CI builds with no cache before image scans.
+  APT updates are resolved at build time, not a byte-reproducible package lock;
+  each tested image is recorded by exact local ID. Both image reports and
+  SBOMs are collected even when a vulnerability gate fails; a success manifest
+  is issued only if both images pass the unchanged gates. No exception or
+  passing scan is claimed from this remediation alone. The standalone PostgreSQL example
   uses a mutable development tag and is not the release gate. The CA
   expires after two days; retained private state is forensic lab evidence,
   not a supported persistent production deployment.

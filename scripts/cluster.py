@@ -83,13 +83,14 @@ def config(state, project, count, uid, gid, admin, password, monitor=False, flee
         return [f'{state / (name+ext)}:/tls/{dest}:ro' for name,ext,dest in
                 [('ca','.crt','ca.crt'),(ident,'.crt','identity.crt'),(ident,'.key','identity.key')]]
     tls = ['--ca','/tls/ca.crt','--cert','/tls/identity.crt','--key','/tls/identity.key']
-    services = {'database': {'image':POSTGRES_TAG,
+    services = {'database': {'image':project+':postgres-candidate',
+        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','target':'database-runtime','args':{'POSTGRES_BASE':POSTGRES_TAG}},
         'environment':{'POSTGRES_USER':'postgres','POSTGRES_DB':'fleet_lab','POSTGRES_PASSWORD':admin,'FLEET_DB_PASSWORD':password},
         'volumes':['database-data:/var/lib/postgresql/data',f'{ROOT / "deploy/postgres/init.sh"}:/docker-entrypoint-initdb.d/10-fleet.sh:ro'],
         'networks':['database'], 'healthcheck':{'test':['CMD-SHELL',"PGPASSWORD=\"$$FLEET_DB_PASSWORD\" psql -h 127.0.0.1 -U fleet_app -d fleet_lab -tAc 'SELECT 1'"], 'interval':'2s','timeout':'3s','retries':40},
         'mem_limit':'512m','cpus':0.75,'pids_limit':128,'restart':'no','logging':common['logging']}}
     services['controller'] = {**common,'mem_limit':'384m','cpus':1.0,
-        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','args':{'LAB_UID':str(uid),'LAB_GID':str(gid)}},
+        'build':{'context':str(ROOT),'dockerfile':'deploy/cluster/Dockerfile','target':'fleet-runtime','args':{'LAB_UID':str(uid),'LAB_GID':str(gid)}},
         'command':['python','-m','fleet.server',*tls,'--port-file','/tmp/port','--port','50051','--container-lab'],
         'environment':{'FLEET_DATABASE_URL':f'postgresql://fleet_app:{password}@database:5432/fleet_lab'},
         'volumes':certs('fleet-controller'),'networks':['agents','database','edge'],
@@ -167,14 +168,19 @@ class Cluster:
         security=subprocess.check_output(self.engine+['info','--format','{{json .SecurityOptions}}'],env=self.env,text=True)
         if 'rootless' in security or 'userns' in security: raise RuntimeError('rootful Docker without user namespace remap is required for this candidate')
         pg=resolve_postgres(self.engine,self.env)
-        cfg=json.loads(self.file.read_text());cfg['services']['database']['image']=pg
+        cfg=json.loads(self.file.read_text())
+        cfg['services']['database']['build']['args']['POSTGRES_BASE']=pg
+        database_image=cfg['services']['database']['image']
         self.file.write_text(json.dumps(cfg,indent=2))
-        (self.state/'image-lock.json').write_text(json.dumps({'postgres':pg},indent=2)+'\n')
+        (self.state/'image-lock.json').write_text(json.dumps({'postgres':pg,'postgres_runtime':database_image},indent=2)+'\n')
         self.compose('config','--quiet')
-        self.compose('build','controller')
+        # CI must fetch current signed package updates, not reuse a stale APT
+        # layer. Build both exact local candidates before scanning either one.
+        build_flags=['--no-cache'] if self.scan else []
+        self.compose('build',*build_flags,'controller','database')
         if self.scan:
             from scripts.scan import scan_images
-            scan_images(self.engine,self.env,self.state,self.project+':candidate',pg)
+            scan_images(self.engine,self.env,self.state,self.project+':candidate',database_image)
         self.started=True
         self.compose('up','-d','--no-build','--pull','never')
         port=self.compose('port','controller','50051',capture=True).strip()
