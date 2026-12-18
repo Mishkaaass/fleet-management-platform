@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
-from scripts.cluster import config, Cluster, select_postgres_digest, active_fleet_projects, require_resources
+from scripts.cluster import config, Cluster, select_postgres_digest, active_fleet_projects, require_resources, verify_database_runtime
 from scripts.scan import scan_images
 from fleet.releases import ReleaseWorker, digest
 
@@ -52,13 +52,48 @@ class ClusterTests(unittest.TestCase):
         self.assertEqual(len(cfg['volumes']),9)
     def test_database_runtime_preserves_privilege_drop(self):
         dockerfile=(Path(__file__).resolve().parents[1]/'deploy/cluster/Dockerfile').read_text()
-        stage=dockerfile.split(' AS database-runtime\n',1)[1].split('\nFROM ',1)[0]
+        stage=dockerfile.split(' AS database-patched\n',1)[1].split('\nFROM ',1)[0]
         self.assertIn('apk upgrade --no-cache',stage)
         self.assertIn('apk add --no-cache su-exec',stage)
         self.assertIn('rm -f /usr/local/bin/gosu /usr/local/bin/su-exec',stage)
-        self.assertIn('ln -s "$(command -v su-exec)" /usr/local/bin/gosu',stage)
+        self.assertIn('cp "$(command -v su-exec)" /usr/local/bin/gosu',stage)
+        self.assertIn('cmp -s /usr/local/bin/gosu "$(command -v su-exec)"',stage)
         self.assertIn('test "$(gosu postgres id -u)" != 0',stage)
-        self.assertNotIn('ENTRYPOINT',stage)
+        runtime=dockerfile.split('FROM scratch AS database-runtime\n',1)[1].split('\nFROM ',1)[0]
+        for setting in ('COPY --from=database-patched / /','PGDATA=/var/lib/postgresql/data',
+                        'VOLUME /var/lib/postgresql/data','ENTRYPOINT ["docker-entrypoint.sh"]',
+                        'STOPSIGNAL SIGINT','CMD ["postgres"]'):
+            self.assertIn(setting,runtime)
+        self.assertNotIn('RUN ',runtime)
+
+    @staticmethod
+    def database_image_metadata():
+        return {'Id':'sha256:'+'a'*64,'RootFS':{'Layers':['sha256:'+'b'*64]},
+                'Config':{'Entrypoint':['docker-entrypoint.sh'],'Cmd':['postgres'],
+                          'StopSignal':'SIGINT','Env':['PGDATA=/var/lib/postgresql/data'],
+                          'Volumes':{'/var/lib/postgresql/data':{}}}}
+
+    def test_database_readback_checks_exact_image_and_no_network(self):
+        info=self.database_image_metadata()
+        with patch('scripts.cluster.subprocess.check_output',return_value=json.dumps(info)), patch('scripts.cluster.subprocess.run',return_value=Mock(stdout='postgres (PostgreSQL) 16.16')) as run:
+            self.assertEqual(verify_database_runtime(['docker'],{},'database'),info['Id'])
+        args=run.call_args.args[0]
+        self.assertIn(info['Id'],args)
+        self.assertEqual(args[args.index('--network')+1],'none')
+        self.assertEqual(args[args.index('--user')+1],'postgres')
+        self.assertIn('--read-only',args)
+        self.assertIn('--pull=never',args)
+        self.assertEqual(run.call_args.kwargs['stdin'],subprocess.DEVNULL)
+        self.assertIn('cmp -s /usr/local/bin/gosu',args[-1])
+        self.assertIn('test ! -L /usr/local/bin/gosu',args[-1])
+
+    def test_database_readback_rejects_inherited_layers_or_bad_metadata(self):
+        for key,value in [('Layers',['sha256:'+'b'*64,'sha256:'+'c'*64]),('StopSignal','SIGTERM')]:
+            info=self.database_image_metadata()
+            info['RootFS' if key=='Layers' else 'Config'][key]=value
+            with patch('scripts.cluster.subprocess.check_output',return_value=json.dumps(info)), patch('scripts.cluster.subprocess.run') as run:
+                with self.assertRaises(RuntimeError):verify_database_runtime(['docker'],{},'database')
+                run.assert_not_called()
 
     def test_monitor_is_explicit_and_demo_only(self):
         cfg=config(Path('/tmp/fleet-test'),'fleet-cluster-123456abcdef',4,1000,1000,'a'*48,'b'*48,monitor=True)
@@ -103,13 +138,14 @@ class ClusterTests(unittest.TestCase):
             cluster.engine=['docker'];cluster.env={};cluster.scan=True;cluster.started=False
             cluster.compose=Mock()
             base='postgres@sha256:'+'a'*64
-            with patch('scripts.cluster.resolve_postgres',return_value=base), patch('scripts.cluster.subprocess.check_output',return_value='[]'), patch('scripts.scan.scan_images',side_effect=RuntimeError('blocked')) as scan:
+            with patch('scripts.cluster.resolve_postgres',return_value=base), patch('scripts.cluster.subprocess.check_output',return_value='[]'), patch('scripts.cluster.verify_database_runtime',return_value='sha256:'+'b'*64) as readback, patch('scripts.scan.scan_images',side_effect=RuntimeError('blocked')) as scan:
                 with self.assertRaisesRegex(RuntimeError,'blocked'):
                     cluster.start()
             cfg=json.loads(cluster.file.read_text())
             self.assertEqual(cfg['services']['database']['build']['args']['POSTGRES_BASE'],base)
             self.assertEqual(cfg['services']['database']['image'],cluster.project+':postgres-candidate')
             cluster.compose.assert_any_call('build','--no-cache','controller','database')
+            readback.assert_called_once_with(cluster.engine,cluster.env,cluster.project+':postgres-candidate')
             scan.assert_called_once_with(cluster.engine,cluster.env,cluster.state,cluster.project+':candidate',cluster.project+':postgres-candidate')
             self.assertFalse(cluster.started)
             self.assertFalse(any(c.args[0]=='up' for c in cluster.compose.call_args_list))

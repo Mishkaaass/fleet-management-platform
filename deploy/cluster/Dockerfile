@@ -2,7 +2,7 @@
 # Debian 13 runtime addresses CVE-2025-7458 and CVE-2023-45853.
 # The launcher resolves the official PostgreSQL base to its immutable digest.
 ARG POSTGRES_BASE=postgres:16-alpine3.24
-FROM ${POSTGRES_BASE} AS database-runtime
+FROM ${POSTGRES_BASE} AS database-patched
 # The Debian 13 libxml2 build is still affected by CVE-2026-6653.
 # Alpine's newer libxml2 and packaged su-exec replace the affected library
 # family and the old Go-compiled gosu binary. Preserve the official entrypoint
@@ -10,10 +10,25 @@ FROM ${POSTGRES_BASE} AS database-runtime
 RUN apk upgrade --no-cache \
     && apk add --no-cache su-exec \
     && rm -f /usr/local/bin/gosu /usr/local/bin/su-exec \
-    && ln -s "$(command -v su-exec)" /usr/local/bin/gosu \
+    && cp "$(command -v su-exec)" /usr/local/bin/gosu \
+    && chmod 0755 /usr/local/bin/gosu \
+    && cmp -s /usr/local/bin/gosu "$(command -v su-exec)" \
     && test "$(gosu postgres id -u)" = "$(id -u postgres)" \
     && test "$(gosu postgres id -g)" = "$(id -g postgres)" \
     && test "$(gosu postgres id -u)" != 0
+
+# Publish only the effective patched filesystem. The old executable must not
+# remain recoverable from inherited image layers. Preserve the complete OS
+# package database and upstream PostgreSQL files, including the entrypoint.
+FROM scratch AS database-runtime
+COPY --from=database-patched / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LANG=en_US.utf8 PG_MAJOR=16 PGDATA=/var/lib/postgresql/data
+VOLUME /var/lib/postgresql/data
+ENTRYPOINT ["docker-entrypoint.sh"]
+STOPSIGNAL SIGINT
+EXPOSE 5432
+CMD ["postgres"]
 
 FROM golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 ENV GOMAXPROCS=2 GOFLAGS=-p=2

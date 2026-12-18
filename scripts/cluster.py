@@ -45,6 +45,42 @@ def select_postgres_digest(digests):
         raise RuntimeError("expected exactly one official PostgreSQL registry digest")
     return found.pop()
 
+def verify_database_runtime(engine, env, image):
+    """Inspect the exact local candidate before scanning or starting it."""
+    raw = subprocess.check_output(engine+['image','inspect','--format','{{json .}}',image],
+                                  env=env,text=True,timeout=30)
+    info = json.loads(raw)
+    image_id = info.get('Id','')
+    layers = info.get('RootFS',{}).get('Layers') or []
+    settings = info.get('Config') or {}
+    if (not re.fullmatch(r'sha256:[0-9a-f]{64}',image_id) or len(layers)!=1
+            or not re.fullmatch(r'sha256:[0-9a-f]{64}',layers[0])):
+        raise RuntimeError('database image must contain exactly one clean filesystem layer')
+    if (settings.get('Entrypoint')!=['docker-entrypoint.sh'] or settings.get('Cmd')!=['postgres']
+            or settings.get('StopSignal')!='SIGINT' or settings.get('User','') not in ('','0','root')
+            or 'PGDATA=/var/lib/postgresql/data' not in (settings.get('Env') or [])
+            or '/var/lib/postgresql/data' not in (settings.get('Volumes') or {})):
+        raise RuntimeError('unexpected PostgreSQL image startup contract')
+    # Execute only fixed, read-only checks on the inspected image ID. No
+    # published ports, network, host binds, credentials or interactive input.
+    check = ('test "$(id -u)" = "$(id -u postgres)" && test "$(id -u)" != 0 '
+             '&& test -f /usr/local/bin/gosu && test ! -L /usr/local/bin/gosu '
+             '&& test -x /usr/local/bin/gosu '
+             '&& cmp -s /usr/local/bin/gosu "$(command -v su-exec)" '
+             '&& apk info -e su-exec >/dev/null '
+             '&& test -x /usr/local/bin/docker-entrypoint.sh '
+             '&& postgres --version')
+    result = subprocess.run(engine+['run','--rm','--pull=never','--network','none',
+                                    '--read-only','--user','postgres','--cap-drop','ALL',
+                                    '--security-opt','no-new-privileges:true','--entrypoint','/bin/sh',
+                                    image_id,'-ec',check],env=env,stdin=subprocess.DEVNULL,
+                            capture_output=True,text=True,check=True,timeout=60)
+    if not re.search(r'PostgreSQL\) 16\.',result.stdout):
+        raise RuntimeError('expected PostgreSQL major version 16')
+    print('Verified database candidate: one filesystem layer, packaged su-exec bytes, nonroot PostgreSQL 16',flush=True)
+    return image_id
+
+
 def active_fleet_projects(engine, env):
     """Read only: do not stop another session on behalf of a new launcher."""
     names=subprocess.check_output(engine+['ps','--format','{{.Label "com.docker.compose.project"}}'],env=env,text=True)
@@ -178,6 +214,7 @@ class Cluster:
         # layer. Build both exact local candidates before scanning either one.
         build_flags=['--no-cache'] if self.scan else []
         self.compose('build',*build_flags,'controller','database')
+        verify_database_runtime(self.engine,self.env,database_image)
         if self.scan:
             from scripts.scan import scan_images
             scan_images(self.engine,self.env,self.state,self.project+':candidate',database_image)

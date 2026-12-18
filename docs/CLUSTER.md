@@ -94,10 +94,14 @@ restart or modify other projects. The dashboard remains loopback-only.
   PostgreSQL 16 Alpine 3.24 base to a registry digest before building. Both
   project-scoped runtime images receive signed distribution package updates
   at build time; the Fleet runtime omits unused Python installer tooling.
-  The PostgreSQL runtime inherits the official entrypoint, with the old gosu
-  binary replaced by Alpine's signed su-exec package and a compatibility
-  link; the image build tests the nonroot UID/GID transition. Fresh volumes
-  are created for each lab; do not attach older Debian database volumes.
+  The PostgreSQL runtime retains the official entrypoint and startup contract,
+  with the old gosu binary replaced by a byte-identical copy of the signed
+  Alpine su-exec package executable. Its effective filesystem is copied into
+  a fresh single-layer image, so the obsolete executable is not shipped in
+  inherited layers. A pre-scan Docker readback verifies the layer count,
+  startup metadata, installed package, replacement bytes and nonroot
+  PostgreSQL 16 execution. Fresh volumes are created for each lab; do not
+  attach older Debian database volumes.
   CI scans the two
   resulting image IDs before startup with fresh build layers. This is not a
   byte-reproducible package lock or a production security certification.

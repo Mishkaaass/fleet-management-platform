@@ -59,9 +59,13 @@ customer data is required.
   after dependency validation. CI builds with no cache before image scans.
   The database candidate uses Alpine rather than Debian's still-affected
   libxml2 build (CVE-2026-6653). The old Go-compiled gosu executable is removed;
-  the official entrypoint's user-switch command resolves to the distribution's
-  su-exec package, with an explicit nonroot UID/GID check during image build.
-  Fresh lab volumes only; no migration of an existing database is implied.
+  the official entrypoint's user-switch command uses a byte-identical copy of
+  the distribution's su-exec executable. The final database image contains
+  only the effective patched filesystem, not inherited layers with removed
+  files; package metadata is retained. Build-time UID/GID checks and a bounded
+  read-only Docker check verify the final image contract and replacement bytes
+  before the unchanged image scan. Fresh lab volumes only; no migration of an
+  existing database is implied.
   Distribution updates are resolved at build time, not a byte-reproducible package lock;
   each tested image is recorded by exact local ID. Both image reports and
   SBOMs are collected even when a vulnerability gate fails; a success manifest
