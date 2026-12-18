@@ -35,7 +35,7 @@ class ClusterTests(unittest.TestCase):
         self.assertTrue(cfg['networks']['database']['internal'])
         self.assertEqual(services['database']['networks'],['database'])
         self.assertEqual(services['database']['image'],'fleet-cluster-123456abcdef:postgres-candidate')
-        self.assertEqual(services['database']['build']['args']['POSTGRES_BASE'],'postgres:16-trixie')
+        self.assertEqual(services['database']['build']['args']['POSTGRES_BASE'],'postgres:16-alpine3.24')
         self.assertEqual(services['database']['build']['target'],'database-runtime')
         self.assertEqual(services['controller']['build']['target'],'fleet-runtime')
         self.assertNotIn('ports',services['database'])
@@ -50,6 +50,16 @@ class ClusterTests(unittest.TestCase):
             self.assertIn(str(state/f'node-{n}.key')+':/tls/identity.key:ro',agent['volumes'])
             self.assertNotIn('fleet-operator',json.dumps(agent));self.assertNotIn('docker.sock',json.dumps(agent))
         self.assertEqual(len(cfg['volumes']),9)
+    def test_database_runtime_preserves_privilege_drop(self):
+        dockerfile=(Path(__file__).resolve().parents[1]/'deploy/cluster/Dockerfile').read_text()
+        stage=dockerfile.split(' AS database-runtime\n',1)[1].split('\nFROM ',1)[0]
+        self.assertIn('apk upgrade --no-cache',stage)
+        self.assertIn('apk add --no-cache su-exec',stage)
+        self.assertIn('rm -f /usr/local/bin/gosu /usr/local/bin/su-exec',stage)
+        self.assertIn('ln -s "$(command -v su-exec)" /usr/local/bin/gosu',stage)
+        self.assertIn('test "$(gosu postgres id -u)" != 0',stage)
+        self.assertNotIn('ENTRYPOINT',stage)
+
     def test_monitor_is_explicit_and_demo_only(self):
         cfg=config(Path('/tmp/fleet-test'),'fleet-cluster-123456abcdef',4,1000,1000,'a'*48,'b'*48,monitor=True)
         self.assertIn('--monitor-demo',cfg['services']['node-01']['command'])

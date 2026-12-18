@@ -91,10 +91,14 @@ restart or modify other projects. The dashboard remains loopback-only.
 - The lab CA and identities expire after two days. No automatic renewal,
   production enrollment, remote SSH access or real OS package installation.
 - Go/Python base images are digest-pinned. The launcher resolves the official
-  PostgreSQL 16 Debian 13 base to a registry digest before building. Both
+  PostgreSQL 16 Alpine 3.24 base to a registry digest before building. Both
   project-scoped runtime images receive signed distribution package updates
   at build time; the Fleet runtime omits unused Python installer tooling.
-  The PostgreSQL runtime inherits the official entrypoint. CI scans the two
+  The PostgreSQL runtime inherits the official entrypoint, with the old gosu
+  binary replaced by Alpine's signed su-exec package and a compatibility
+  link; the image build tests the nonroot UID/GID transition. Fresh volumes
+  are created for each lab; do not attach older Debian database volumes.
+  CI scans the two
   resulting image IDs before startup with fresh build layers. This is not a
   byte-reproducible package lock or a production security certification.
   Image builds need registry, package repository and Python package access.

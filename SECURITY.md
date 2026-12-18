@@ -51,13 +51,18 @@ customer data is required.
   non-root with dropped capabilities and read-only root filesystems. Their
   TLS files are per identity. Local Docker administrators remain trusted.
 - The Go/Python container bases are pinned to official registry digests;
-  PostgreSQL 16 on Debian 13 is resolved to a registry digest for each run.
+  PostgreSQL 16 on Alpine 3.24 is resolved to a registry digest for each run.
   The Debian 13 Python runtime replaces Debian 12 in response to the
   release-blocking CVE-2025-7458 and CVE-2023-45853 findings. The following
   candidate build also applies signed distribution package updates to both
   runtime images, and removes unused Python installation/bootstrap tooling
   after dependency validation. CI builds with no cache before image scans.
-  APT updates are resolved at build time, not a byte-reproducible package lock;
+  The database candidate uses Alpine rather than Debian's still-affected
+  libxml2 build (CVE-2026-6653). The old Go-compiled gosu executable is removed;
+  the official entrypoint's user-switch command resolves to the distribution's
+  su-exec package, with an explicit nonroot UID/GID check during image build.
+  Fresh lab volumes only; no migration of an existing database is implied.
+  Distribution updates are resolved at build time, not a byte-reproducible package lock;
   each tested image is recorded by exact local ID. Both image reports and
   SBOMs are collected even when a vulnerability gate fails; a success manifest
   is issued only if both images pass the unchanged gates. No exception or

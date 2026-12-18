@@ -1,12 +1,19 @@
 # Official image index digests; scan the exact built runtime before release.
 # Debian 13 runtime addresses CVE-2025-7458 and CVE-2023-45853.
 # The launcher resolves the official PostgreSQL base to its immutable digest.
-ARG POSTGRES_BASE=postgres:16-trixie
+ARG POSTGRES_BASE=postgres:16-alpine3.24
 FROM ${POSTGRES_BASE} AS database-runtime
-# Apply available signed distribution updates; retain the official entrypoint.
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs upgrade \
-    && rm -rf /var/lib/apt/lists/*
+# The Debian 13 libxml2 build is still affected by CVE-2026-6653.
+# Alpine's newer libxml2 and packaged su-exec replace the affected library
+# family and the old Go-compiled gosu binary. Preserve the official entrypoint
+# contract and verify the privilege drop; never run the database as root.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache su-exec \
+    && rm -f /usr/local/bin/gosu /usr/local/bin/su-exec \
+    && ln -s "$(command -v su-exec)" /usr/local/bin/gosu \
+    && test "$(gosu postgres id -u)" = "$(id -u postgres)" \
+    && test "$(gosu postgres id -g)" = "$(id -g postgres)" \
+    && test "$(gosu postgres id -u)" != 0
 
 FROM golang:1.26-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 ENV GOMAXPROCS=2 GOFLAGS=-p=2
