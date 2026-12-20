@@ -30,6 +30,7 @@ docs/eight-node-run.json
 docs/experience-reference-run.json
 docs/fleetops-reference-run.json
 docs/live-trace-reference-run.json
+docs/media/fleetops-hero.svg
 docs/monitor-reference-run.json
 docs/package-reference-run.json
 docs/publication-files.txt

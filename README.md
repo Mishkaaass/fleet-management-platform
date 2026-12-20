@@ -2,9 +2,13 @@
 
 # FleetOps
 
-### One control plane. Four real Linux agents. A complete operator experience.
+### Operate Linux fleets with confidence.
 
-**Discover machines, approve changes, recover from failures and investigate integrity deviations — without losing track of what actually happened.**
+**One control plane. Four real Linux agents. Measured changes, verified recovery and an auditable operator workflow.**
+
+<a href="docs/media/fleetops-hero.svg"><img src="docs/media/fleetops-hero.svg" width="100%" alt="FleetOps conceptual architecture: operator console, authenticated control plane, PostgreSQL and four isolated Linux agents" /></a>
+
+<sub>Original architecture artwork · reference topology, not a live dashboard screenshot.</sub>
 
 [![Verification](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-14775f?style=flat-square)](LICENSE)
@@ -27,7 +31,9 @@
 [![Trivy](https://img.shields.io/badge/Trivy-Image%20scanning-1904DA?style=flat)](scripts/scan.py)
 [![CycloneDX](https://img.shields.io/badge/CycloneDX-SBOM-2756A3?style=flat)](docs/RELEASE.md)
 
-[**Run FleetOps**](#quick-start) · [**First operator shift**](#your-first-operator-shift) · [**Architecture**](#system-architecture) · [**Verify everything**](#verify-it-yourself) · [**Troubleshooting**](#troubleshooting)
+[**Run FleetOps**](#quick-start) · [**Explore the operator console**](#your-first-operator-shift) · [**Architecture**](#system-architecture) · [**Verified evidence**](#engineering-evidence) · [**Troubleshooting**](#troubleshooting)
+
+[Stable v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) · [Current CI](https://github.com/Mishkaaass/fleet-management-platform/actions)
 
 </div>
 
@@ -44,9 +50,13 @@ FleetOps brings these questions into a single authenticated control plane. The p
 | Actual inventory, disk, health and package observations | Scoped approvals, canaries, waves and configuration drift | Real service disruption, bounded remediation and exact rollback | Integrity, permissions, audit evidence and safe restoration |
 
 > [!IMPORTANT]
-> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. Stable release is gated by exact-source owner review and all CI checks; inspect [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions) and the [runtime security review](https://github.com/Mishkaaass/fleet-management-platform/pull/1) before treating any candidate as released.
+> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. The published [v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) passed exact-source owner review and all five CI checks. New revisions require their own evidence; see [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions).
 
 ## Quick start
+
+**Run locally. No cloud account, API key or paid infrastructure required.**
+
+For the exact reviewed source, clone the [v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) with `git clone --branch v1.0.0 https://github.com/Mishkaaass/fleet-management-platform.git` instead of the default-branch clone shown in the recipes. The launch commands are the same. Choose one operating-system path and expand its instructions.
 
 <div align="center">
 
@@ -67,6 +77,9 @@ Choose one installation path below. FleetOps runs real Linux diagnostics and use
 Allow at least 8 GiB of free disk and approximately 3 GiB of available memory plus build headroom in the reference Docker environment. For a VM, 4 vCPUs, 8 GiB RAM and a 40 GiB virtual disk are reasonable starting allocations if your host can spare them. Initial dependency and image downloads require internet access. No cloud account, API key, paid service or production machine is needed.
 
 ### Linux
+
+<details>
+<summary><strong>🐧 Ubuntu / Debian — full local Docker experience (recommended)</strong></summary>
 
 **Step 1 — Prepare a local development machine.** On Ubuntu/Debian, install missing tools:
 
@@ -104,7 +117,12 @@ bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
 
 The launcher creates a unique local Compose project, fresh TLS identities, PostgreSQL, the controller and four separately scoped agents. It waits for their enrollment and health observations. Leave the terminal open, then follow [Open the console](#open-the-console).
 
+</details>
+
 ### macOS
+
+<details>
+<summary><strong>🍎 Intel / Apple Silicon — Linux virtual machine</strong></summary>
 
 Use a Linux VM. Docker Desktop and Homebrew Python on macOS alone do not satisfy the Linux host checks.
 
@@ -135,7 +153,12 @@ bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
 
 Use the private URL printed in the guest terminal, in the guest's browser. This keeps the operator interface on Linux loopback without host port publishing. If resources are constrained, use [Lightweight mode](#lightweight-mode) in the guest. The ARM64 and macOS-hosted VM paths still require independent acceptance; the reference CI is x86-64 Linux.
 
+</details>
+
 ### Windows
+
+<details>
+<summary><strong>🪟 Windows 10 / 11 — WSL2 or Linux virtual machine</strong></summary>
 
 **Option A — WSL2 (convenient, experimental).** Use the [official WSL setup guide](https://learn.microsoft.com/windows/wsl/install). In an administrator PowerShell, on a supported Windows installation:
 
@@ -174,6 +197,8 @@ bash scripts/start-experience.sh --nodes 4 --docker --linux-sudo
 
 Open the private URL in the Linux guest browser. Docker Desktop integration with WSL is not the reference configuration; do not weaken engine or interface checks to force it to work.
 
+</details>
+
 ### Open the console
 
 When initialization finishes, the terminal prints `FleetOps | PRIVATE LOCAL SESSION` followed by an `Open:` URL. Copy the **entire** URL, including the private fragment, into the browser described above. The default page is **Start here**.
@@ -202,6 +227,8 @@ bash scripts/start-experience.sh --nodes 2
 This mode runs real Linux processes and persists jobs in SQLite. Both modes support 2–8 nodes subject to local resource and capability checks. Docker mode provides separate container namespaces, persistent node volumes and PostgreSQL.
 
 ## Your first operator shift
+
+FleetOps is designed to be explored, not just viewed. Begin with the guided console, then move through the actual engineering exercises. Every exercise works against dedicated local fixtures; navigation never approves a change for you.
 
 <div align="center">
 
@@ -318,18 +345,30 @@ Jobs use **bounded at-least-once delivery**, fenced attempts and persistent idem
 
 ## Engineering evidence
 
-The following are historical owner-run measurements, not production benchmarks or a claim that later source revisions have passed.
+<div align="center">
 
-| Four-agent PostgreSQL run · 17 Dec 2026 | Observed |
+| **96 / 96** | **5 / 5** | **4 / 4** | **15 / 15** |
+| :---: | :---: | :---: | :---: |
+| Python tests | CI jobs | Healthy agents | Guided milestones |
+
+**[Verified v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0)** · [Exact CI run](https://github.com/Mishkaaass/fleet-management-platform/actions/runs/50334864940) · [Reviewed source](https://github.com/Mishkaaass/fleet-management-platform/tree/3de90be9b425ef3904b83be41e4867a7566e0e6e)
+
+</div>
+
+The published v1.0.0 was verified on native Linux with a real four-agent PostgreSQL cluster and direct Chrome browser acceptance. Go vet and race tests passed alongside the Python suite. The owner-run acceptance included eleven browser operations, four scoped console commands, three runbook templates, fifteen guided milestones, package lifecycle, scoped integrity restoration and independent machine readback.
+
+| Four-agent PostgreSQL release review · 18 Dec 2026 | Observed |
 | --- | ---: |
 | Online agents, freshly probed | 4 / 4 |
 | Successful fleet acceptance jobs | 46 |
 | Intentionally failed job | 1 |
-| Healthy rollout (waves 1 / 2 / 1) | 1.389 s |
-| Failed canary rollback, exact digest restored | 3.173 s |
-| Mean detection-to-resolution across agents | 644 ms |
+| Healthy rollout (waves 1 / 2 / 1) | 1.319 s |
+| Failed canary rollback, exact digest restored | 2.974 s |
+| Mean detection-to-resolution across agents | 658 ms |
 
-The owner also verified direct Chrome-to-PostgreSQL communication, scoped Docker diagnostics, guide navigation, per-node histories, change approvals and the private package lifecycle. Subsequent readback corrections were required before successful local publication. The [18 Dec 2026 candidate CI run](https://github.com/Mishkaaass/fleet-management-platform/actions/runs/50330303908) passed all five gates, including PostgreSQL, direct browser acceptance, exact-image vulnerability scans and SBOM generation. That evidence applies to its tested revision. See [historical acceptance](docs/ACCEPTANCE.md), [current Actions](https://github.com/Mishkaaass/fleet-management-platform/actions), and [release gates](docs/RELEASE.md) for revision-specific status.
+These are historical measurements for the reviewed local lab, not production benchmarks or guarantees. The five successful main-branch CI jobs included exact runtime image vulnerability scans, SBOMs, PostgreSQL integration and direct browser acceptance. Neither native macOS/Windows nor physical production fleets were independently accepted.
+
+[Historical acceptance](docs/ACCEPTANCE.md) · [Current Actions](https://github.com/Mishkaaass/fleet-management-platform/actions) · [Release gates](docs/RELEASE.md)
 
 ## Verify it yourself
 
@@ -390,6 +429,16 @@ Replace the example ID; omit sudo if unnecessary. The helper refuses running pro
 
 Read the [security model](SECURITY.md) before extending the lab. Vulnerability scans do not prove the absence of vulnerabilities; the current release status remains authoritative.
 
+## Documentation
+
+| Guide | Use it to |
+| --- | --- |
+| [Operator walkthrough](docs/REVIEW.md) | Follow the guided console and reproduce the main scenarios. |
+| [Container architecture](docs/CLUSTER.md) | Understand local isolation, PostgreSQL and the four-node runtime. |
+| [Reliability](docs/RELIABILITY.md) · [Rollouts](docs/ROLLOUT.md) | Inspect bounded delivery, canaries, recovery and exact rollback. |
+| [Package lab](docs/PACKAGES.md) · [Security lab](docs/SECURITY_LAB.md) | Exercise dedicated fixtures, permissions and scoped restoration. |
+| [Release](docs/RELEASE.md) · [Security policy](SECURITY.md) | Understand what was verified and where the safety boundary lies. |
+
 ## Repository map
 
 | Path | Contents |
@@ -406,8 +455,10 @@ Read the [security model](SECURITY.md) before extending the lab. Vulnerability s
 
 <div align="center">
 
-**Built by [Moshe Bogo](https://github.com/Mishkaaass) · Independent software & operations engineering project**
+**Designed and built by [Moshe Bogo](https://github.com/Mishkaaass).**
 
-[MIT License](LICENSE) · [Engineering portfolio](https://github.com/Mishkaaass)
+*Operate deliberately. Recover safely. Verify the evidence.*
+
+[Stable release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) · [CI results](https://github.com/Mishkaaass/fleet-management-platform/actions) · [MIT License](LICENSE) · [Engineering portfolio](https://github.com/Mishkaaass)
 
 </div>
