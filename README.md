@@ -31,9 +31,9 @@
 [![Trivy](https://img.shields.io/badge/Trivy-Image%20scanning-1904DA?style=flat)](scripts/scan.py)
 [![CycloneDX](https://img.shields.io/badge/CycloneDX-SBOM-2756A3?style=flat)](docs/RELEASE.md)
 
-[**Run FleetOps**](#quick-start) · [**Explore the operator console**](#your-first-operator-shift) · [**Architecture**](#system-architecture) · [**Verified evidence**](#engineering-evidence) · [**Troubleshooting**](#troubleshooting)
+[**Run FleetOps**](#quick-start) · [**Explore the operator console**](#your-first-operator-shift) · [**Physical → production**](#from-physical-machines-to-a-production-fleet) · [**Architecture**](#system-architecture) · [**Verified evidence**](#engineering-evidence) · [**Troubleshooting**](#troubleshooting)
 
-[Stable v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) · [Current CI](https://github.com/Mishkaaass/fleet-management-platform/actions)
+[Stable v1.0.1 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.1) · [Current CI](https://github.com/Mishkaaass/fleet-management-platform/actions)
 
 </div>
 
@@ -50,13 +50,85 @@ FleetOps brings these questions into a single authenticated control plane. The p
 | Actual inventory, disk, health and package observations | Scoped approvals, canaries, waves and configuration drift | Real service disruption, bounded remediation and exact rollback | Integrity, permissions, audit evidence and safe restoration |
 
 > [!IMPORTANT]
-> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. The published [v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) passed exact-source owner review and all five CI checks. New revisions require their own evidence; see [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions).
+> **Local engineering lab, not a production fleet service.** Every exercise targets a dedicated synthetic worker, release, package or integrity fixture. Keep the private browser session on loopback. Do not enroll production machines or expose the interface publicly. The published [v1.0.1 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.1) passed exact-source owner review and [all five CI checks](https://github.com/Mishkaaass/fleet-management-platform/actions/runs/50623246759). New revisions require their own evidence; see [current verification](https://github.com/Mishkaaass/fleet-management-platform/actions).
+
+## From physical machines to a production fleet
+
+**What would it take to operate an actual rack of Linux servers, industrial PCs or edge devices with FleetOps?** The local lab demonstrates the control-plane mechanics; a real deployment adds machine provisioning, private connectivity, trusted enrollment and operational ownership.
+
+> [!NOTE]
+> The following is a **target production architecture**, not the topology already certified by the release. Today the controller is loopback-only outside the isolated Compose environment. The project does not install itself on remote production hosts. The [physical-to-production guide](docs/DEPLOYMENT.md#from-physical-machines-to-a-production-fleet) explains the distinction and a proposed read-only pilot on dedicated Linux machines.
+
+```mermaid
+flowchart LR
+    subgraph Rack["Physical fleet / remote Linux VMs"]
+        A["Server A<br/>Python agent + Go helper"]
+        B["Server B<br/>Python agent + Go helper"]
+        E["Edge device<br/>Python agent + Go helper"]
+    end
+    subgraph Network["Private routed management network"]
+        S["Switch / VLAN / VPN<br/>Outbound agent connections"]
+    end
+    subgraph Control["Management server"]
+        C["Fleet controller<br/>gRPC + mutual TLS"]
+        D[("PostgreSQL<br/>jobs · observations · audit")]
+        C <--> D
+    end
+    O["Authorized operator<br/>private operator interface"]
+    P["Provisioning / signed packages<br/>PKI / asset registry"]
+    A --> S
+    B --> S
+    E --> S
+    S -->|"Target: private TCP 50051"| C
+    O -->|"Target: authenticated management access"| C
+    P -.->|"Bootstrap · identity · approved artifacts"| A
+    P -.-> B
+    P -.-> E
+```
+
+| Step | Physical / operational layer | FleetOps software layer |
+| --- | --- | --- |
+| 01 | Rack, power, Ethernet, switch, management VLAN, Linux OS | Administrator provisions a machine; no automatic hardware discovery or PXE is implemented. |
+| 02 | Assign unique asset identity and install approved software | Python agent and architecture-specific Go helper; existing Ansible and systemd examples are staging candidates. |
+| 03 | Establish private IP reachability, DNS and firewall rules | Agent initiates outbound authenticated gRPC; no incoming agent RPC listener or permanent SSH command channel. |
+| 04 | Issue a distinct trusted node certificate | Current certificate identity authorizes that node's Heartbeat, Claim and Complete requests. Production enrollment/rotation/revocation are still required. |
+| 05 | Inspect the machine's actual OS | Fixed inventory, disk and diagnostic actions run locally; measured results return to the controller and database. |
+| 06 | Approve a bounded change or recover a service | Current lab demonstrates canaries, measured state and rollback on dedicated fixtures; real application/OS changes need separate signed artifacts and reviewed adapters. |
+| 07 | Operate continuously | Supervision, backups, access control, monitoring, failure drills and capacity validation are required before a production rollout. |
+
+### Follow one real inventory request
+
+```mermaid
+sequenceDiagram
+    participant O as Operator
+    participant C as Python controller
+    participant D as State database
+    participant A as Node agent
+    participant G as Go Linux helper
+    A->>C: Heartbeat with mTLS node identity
+    O->>C: Submit inventory for node-01
+    C->>D: Persist scoped job and request ID
+    A->>C: Claim available work
+    C-->>A: Job ID and fenced lease token
+    A->>G: fleet-node inventory
+    G-->>A: CPU, memory, architecture, disk JSON
+    A->>C: Complete with result and lease token
+    C->>D: Persist verified attempt result and audit event
+    O->>C: NodeDetails
+    C-->>O: Retained machine-specific measurement
+```
+
+The Go helper reads the Linux kernel's local measurements; it is not a simulator. In the container lab these measurements describe the container-visible environment, not independently managed physical servers. A native agent on a dedicated Linux host would observe that host subject to OS permissions.
+
+**[Read the end-to-end deployment guide →](docs/DEPLOYMENT.md#from-physical-machines-to-a-production-fleet)** — network plan, machine preparation, certificate bootstrap, an isolated two-machine read-only pilot, actual CLI commands, systemd staging, failure handling and production acceptance checklist.
+
+---
 
 ## Quick start
 
 **Run locally. No cloud account, API key or paid infrastructure required.**
 
-For the exact reviewed source, clone the [v1.0.0 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) with `git clone --branch v1.0.0 https://github.com/Mishkaaass/fleet-management-platform.git` instead of the default-branch clone shown in the recipes. The launch commands are the same. Choose one operating-system path and expand its instructions.
+For the exact reviewed source, clone the [v1.0.1 release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.1) with `git clone --branch v1.0.1 https://github.com/Mishkaaass/fleet-management-platform.git` instead of the default-branch clone shown in the recipes. The launch commands are the same. Choose one operating-system path and expand its instructions.
 
 <div align="center">
 
@@ -434,6 +506,7 @@ Read the [security model](SECURITY.md) before extending the lab. Vulnerability s
 | Guide | Use it to |
 | --- | --- |
 | [Operator walkthrough](docs/REVIEW.md) | Follow the guided console and reproduce the main scenarios. |
+| [Physical-to-production deployment](docs/DEPLOYMENT.md#from-physical-machines-to-a-production-fleet) | Connect dedicated independent Linux hosts in a proposed read-only pilot and understand remaining production controls. |
 | [Container architecture](docs/CLUSTER.md) | Understand local isolation, PostgreSQL and the four-node runtime. |
 | [Reliability](docs/RELIABILITY.md) · [Rollouts](docs/ROLLOUT.md) | Inspect bounded delivery, canaries, recovery and exact rollback. |
 | [Package lab](docs/PACKAGES.md) · [Security lab](docs/SECURITY_LAB.md) | Exercise dedicated fixtures, permissions and scoped restoration. |
@@ -459,6 +532,6 @@ Read the [security model](SECURITY.md) before extending the lab. Vulnerability s
 
 *Operate deliberately. Recover safely. Verify the evidence.*
 
-[Stable release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.0) · [CI results](https://github.com/Mishkaaass/fleet-management-platform/actions) · [MIT License](LICENSE) · [Engineering portfolio](https://github.com/Mishkaaass)
+[Stable release](https://github.com/Mishkaaass/fleet-management-platform/releases/tag/v1.0.1) · [CI results](https://github.com/Mishkaaass/fleet-management-platform/actions) · [MIT License](LICENSE) · [Engineering portfolio](https://github.com/Mishkaaass)
 
 </div>
