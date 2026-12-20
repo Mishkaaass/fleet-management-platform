@@ -1,0 +1,114 @@
+name: Capture authentic FleetOps overview
+on:
+  push:
+    branches: [docs/fleetops-authentic-capture]
+    paths: ['.github/workflows/fleetops-authentic-capture.yml']
+permissions:
+  contents: read
+concurrency:
+  group: fleetops-authentic-capture
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.repository == 'Mishkaaass/fleet-management-platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '2'
+      GOFLAGS: '-p=2'
+      COMPOSE_PARALLEL_LIMIT: '2'
+      SOURCE_SHA: 5dc5214ab509fc4627a359a565a147d6ff2b4629
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5dc5214ab509fc4627a359a565a147d6ff2b4629
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install existing browser acceptance requirements
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-browser.txt
+          .venv/bin/python -m pip check
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Capture the actual UI in the existing four-node acceptance suite
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          export FLEET_CAPTURE_DIR="$RUNNER_TEMP/fleetops-public-capture"
+          mkdir -m 700 "$FLEET_CAPTURE_DIR"
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('scripts/verify-browser.py')
+          old = "   page.locator('#language').click();expect(page.locator('html')).to_have_attribute('dir','rtl');"
+          capture = """   # Screenshot the real desktop overview; no browser chrome or session URL.
+             import os
+             assert not relay
+             expect(page.locator('#overview-nodes tbody tr')).to_have_count(lab.nodes)
+             assert all_healthy(lab)
+             assert exp.token not in page.locator('body').inner_text()
+             assert '/.lab/' not in page.locator('body').inner_text()
+             page.screenshot(path=str(Path(os.environ['FLEET_CAPTURE_DIR'])/'fleetops-overview.png'), animations='disabled', full_page=False)
+          """
+          text = p.read_text()
+          assert text.count(old) == 1
+          p.write_text(text.replace(old, capture + old))
+          PY
+          .venv/bin/python scripts/verify-browser.py --docker --nodes 4
+          python - <<'PY'
+          import os, struct, hashlib
+          from pathlib import Path
+          out = Path(os.environ['FLEET_CAPTURE_DIR'])
+          p = out / 'fleetops-overview.png'
+          data = p.read_bytes()
+          assert data[:8] == b'\x89PNG\r\n\x1a\n'
+          assert struct.unpack('>II', data[16:24]) == (1440, 900)
+          assert 10_000 < len(data) < 5_000_000
+          (out / 'README.md').write_text(
+              '# FleetOps authentic UI capture\n\n'
+              'Unedited Chromium page screenshot of the actual FleetOps overview after the full four-node PostgreSQL browser acceptance suite. '
+              'Synthetic isolated CI lab; no browser address bar, private session URL, credentials or raw logs are published.\n\n'
+              'Source: ' + os.environ['SOURCE_SHA'] + '\n\n'
+              'Run: https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runs/' + os.environ['GITHUB_RUN_ID'] + '\n\n'
+              'PNG SHA-256: ' + hashlib.sha256(data).hexdigest() + '\n'
+          )
+          PY
+      - name: Upload only the public synthetic screenshot and provenance
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fleetops-authentic-overview
+          path: ${{ runner.temp }}/fleetops-public-capture/
+          if-no-files-found: error
+          retention-days: 7
+  publish-media:
+    needs: capture
+    if: github.repository == 'Mishkaaass/fleet-management-platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish only the reviewed screenshot files to a dedicated media branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          dir="$RUNNER_TEMP/fleetops-media"
+          mkdir "$dir"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name fleetops-authentic-overview --dir "$dir"
+          cd "$dir"
+          test "$(find . -type f | wc -l)" -eq 2
+          test -s fleetops-overview.png
+          test -s README.md
+          git init -b docs/fleetops-media
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md fleetops-overview.png
+          git commit -m 'docs: genuine FleetOps browser acceptance screenshot'
+          gh auth setup-git
+          git push "https://github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/docs/fleetops-media
+          printf 'MEDIA_COMMIT=%s\n' "$(git rev-parse HEAD)"
