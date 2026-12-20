@@ -6,9 +6,9 @@
 
 **One control plane. Four real Linux agents. Measured changes, verified recovery and an auditable operator workflow.**
 
-<a href="docs/media/fleetops-hero.svg"><img src="docs/media/fleetops-hero.svg" width="100%" alt="FleetOps conceptual architecture: operator console, authenticated control plane, PostgreSQL and four isolated Linux agents" /></a>
+<a href="https://github.com/Mishkaaass/fleet-management-platform/blob/302a10e8796ef002ec5b721a3c091e524800f8e6/fleetops-overview.png"><img src="https://raw.githubusercontent.com/Mishkaaass/fleet-management-platform/302a10e8796ef002ec5b721a3c091e524800f8e6/fleetops-overview.png" width="100%" alt="Actual FleetOps overview captured in Chromium during the four-node PostgreSQL browser acceptance lab" /></a>
 
-<sub>Original architecture artwork · reference topology, not a live dashboard screenshot.</sub>
+<sub>Actual FleetOps interface · four Linux agents · isolated PostgreSQL-backed CI lab. [Capture provenance](https://github.com/Mishkaaass/fleet-management-platform/tree/302a10e8796ef002ec5b721a3c091e524800f8e6) · [Verified browser run](https://github.com/Mishkaaass/fleet-management-platform/actions/runs/50621794972)</sub>
 
 [![Verification](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mishkaaass/fleet-management-platform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-14775f?style=flat-square)](LICENSE)
