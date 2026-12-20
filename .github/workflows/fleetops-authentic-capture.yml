@@ -1,4 +1,5 @@
 name: Capture authentic FleetOps overview
+# Explicit branch push starts this one-off capture.
 on:
   push:
     branches: [docs/fleetops-authentic-capture]
